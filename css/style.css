@@ -141,3 +141,6 @@ button.big { font-size: 18px; font-weight: 700; padding: 14px 18px; background: 
 .vol { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--ink2); }
 .vol label { width: 84px; flex: none; }
 .vol input { flex: 1; accent-color: #d9a74c; height: 28px; touch-action: pan-x; }
+.task b em { font-style: normal; color: var(--ink); font-weight: 700; margin-left: 2px; }
+#toolbar.care .tool { max-width: 120px; }
+.menu .big small { display: block; font-size: 11px; font-weight: 500; opacity: 0.85; }

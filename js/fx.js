@@ -218,6 +218,18 @@
       c.fillStyle = 'rgba(30,20,10,0.8)'; c.beginPath(); c.ellipse(0, 4, 13, 5, 0, 0, TAU); c.fill();
       c.fillStyle = 'rgba(255,230,160,0.5)'; c.beginPath(); c.ellipse(-4, 2, 5, 1.6, 0, 0, TAU); c.fill();
       if (!opt.icon) glove(c, 30, -70, 0.8, false);
+    } else if (tool === 'brush') {
+      // 蹄ブラシ：木の台＋硬いナイロン毛（毛先が接点）
+      const wob = opt.wob || 0;
+      c.fillStyle = '#6b4526'; roundRect(c, -26, -30, 52, 14, 5); c.fill();
+      c.fillStyle = 'rgba(255,255,255,0.15)'; roundRect(c, -24, -29, 48, 3, 2); c.fill();
+      for (let k = -22; k <= 22; k += 2.2) {
+        const bend = wob * 4 * (0.6 + ((k * 7) % 5) / 10);
+        c.strokeStyle = k % 4.4 < 2.2 ? '#d8cdb0' : '#b8ac8e'; c.lineWidth = 1.4;
+        c.beginPath(); c.moveTo(k, -16); c.quadraticCurveTo(k + bend * 0.4, -8, k + bend, 0); c.stroke();
+      }
+      c.fillStyle = '#8a5a34'; c.save(); c.translate(0, -30); c.rotate(-0.15); roundRect(c, -7, -56, 14, 56, 6); c.fill(); c.restore();
+      if (!opt.icon) glove(c, 6, -66, 0.8, false);
     } else if (tool === 'water') {
       c.fillStyle = '#d8c25a'; roundRect(c, -22, -16, 44, 30, 9); c.fill();
       c.fillStyle = 'rgba(120,100,40,0.5)';
@@ -232,8 +244,8 @@
     const cv = document.createElement('canvas'); const dpr = Math.min(2, window.devicePixelRatio || 1);
     cv.width = cv.height = size * dpr; cv.style.width = cv.style.height = size + 'px';
     const c = cv.getContext('2d'); c.scale(dpr, dpr);
-    const sc = { pick: 0.4, knife: 0.36, nipper: 0.24, rasp: 0.2, oil: 0.5, water: 0.62 }[tool];
-    const pos = { pick: [size * 0.24, size * 0.82, 0], knife: [size * 0.18, size * 0.72, 0], nipper: [size * 0.12, size * 0.88, -0.75], rasp: [size * 0.35, size * 0.65, -0.75], oil: [size * 0.5, size * 0.7, 0.4], water: [size * 0.5, size * 0.48, 0] }[tool];
+    const sc = { pick: 0.4, knife: 0.36, nipper: 0.24, rasp: 0.2, oil: 0.5, water: 0.62, brush: 0.55 }[tool];
+    const pos = { pick: [size * 0.24, size * 0.82, 0], knife: [size * 0.18, size * 0.72, 0], nipper: [size * 0.12, size * 0.88, -0.75], rasp: [size * 0.35, size * 0.65, -0.75], oil: [size * 0.5, size * 0.7, 0.4], water: [size * 0.5, size * 0.48, 0], brush: [size * 0.5, size * 0.82, 0] }[tool];
     FX.drawTool(c, tool, pos[0], pos[1], pos[2], { icon: true, scale: sc, charge: 0.2 });
     return cv;
   };
@@ -255,7 +267,7 @@
         else if (type === 'glitter') Object.assign(base, { vx: (Math.random() - 0.5) * 70, vy: -30 - Math.random() * 70, life: 1 + Math.random() * 1.2, size: 2 + Math.random() * 3, g: -10, drag: 1.2, add: true, hue: Math.random() * 360 });
         else if (type === 'steam') Object.assign(base, { vx: (Math.random() - 0.5) * 30, vy: -40 - Math.random() * 40, life: 1 + Math.random(), size: 8 + Math.random() * 10, g: -20, drag: 1, col: [230, 236, 240] });
         else if (type === 'rock') Object.assign(base, { vx: Math.cos(a) * (60 + sp * 180), vy: -150 - sp * 200, life: 1.8, size: 6 + Math.random() * 14, g: 950, drag: 0.2, col: [120 + Math.random() * 30 | 0, 116, 108] });
-        else if (type === 'goo') Object.assign(base, { vx: (Math.random() - 0.5) * 100, vy: -60 - Math.random() * 100, life: 1.2, size: 3 + Math.random() * 4, g: 700, drag: 0.5, col: [110, 220, 140] });
+        else if (type === 'goo') Object.assign(base, { vx: (Math.random() - 0.5) * 100, vy: -60 - Math.random() * 100, life: 1.2, size: 3 + Math.random() * 4, g: 700, drag: 0.5, col: opt.col || [110, 220, 140] });
         else if (type === 'ring') Object.assign(base, { vx: 0, vy: 0, life: 0.5, size: opt.size || 20, g: 0, drag: 0, col: opt.col || [255, 255, 255] });
         this.add(base);
       }

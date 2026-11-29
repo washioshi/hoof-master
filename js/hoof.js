@@ -632,7 +632,20 @@
       if (c <= 0) return BG_H;
       let h = this.top[i] + this.ex[i] - this.deep[i];
       const m = this.mark[i], d = this.dirt[i];
-      if (d > 0.003) h += d + this.micro[i] * 0.8;
+      const cl = this.cl;
+      if (cl && d > 0.0008) {
+        // お手入れモード：汚れの種類ごとの起伏（塊の継ぎ目・砂粒・湿った泥の滑らかさ）
+        const tn = this.tint[i];
+        let rough = this.micro[i] * 0.6;
+        if (tn === 3) rough += -cl.edge[i] * Math.min(d, 0.03) * 0.9 + (HM.hash2(x >> 1, y >> 1, 21) - 0.5) * 0.004;
+        else if (tn === 4) rough = this.micro[i] * 0.15;
+        else if (tn === 5) rough += (HM.hash2(x, y, 23) - 0.5) * 0.005;
+        else if (tn === 6) rough += (HM.hash2(x, y, 24) - 0.5) * 0.003;
+        // 厚い泥はソールの割れ目を埋めて表面が滑らかになる（下の模様を透かさない）
+        if (d > 0.008 && (tn === 3 || tn === 4 || tn === 5)) { const base = this.top[i] + Math.max(this.ex[i], 0.06 * HM.smooth(0.008, 0.02, d)) - this.deep[i]; h = Math.max(h, base); }
+        h += d + rough;
+      }
+      else if (d > 0.003) h += d + this.micro[i] * 0.8;
       else if (m === 0 || this.ex[i] > 0.012) h += this.micro[i];
       else if (m === 1 || m === 2) { /* ナイフ・ラスプの筋はシェーダで描く */ }
       else h += this.micro[i] * 0.12;
@@ -699,14 +712,48 @@
         else gloss = 0.05 + (1 - tOld) * (m === 1 ? 0.4 : m === 3 ? 0.3 : m === 2 ? 0.1 : 0.22);
         if (d > 0.0015) {
           const t = HM.smooth(0.0015, 0.02, d);
-          let dr, dg, db;
+          let dr, dg, db, dgl = 0.1;
           const nv = 0.8 + 0.4 * HM.hash2((x / K) >> 1, (y / K) >> 1, 5);
-          if (this.straw[i] && d > 0.004) { const sv = 0.85 + 0.2 * HM.hash2(x, y, 8); dr = 196 * sv; dg = 164 * sv; db = 92 * sv; }
+          const tn = this.tint[i];
+          if (this.cl && tn >= 3) {
+            const cl = this.cl;
+            if (tn === 3) { // 乾いた泥：明るい灰褐色・マット・継ぎ目が暗い
+              const v = 0.86 + 0.22 * HM.hash2((x / K) >> 2, (y / K) >> 2, 31) + (HM.hash2(x, y, 32) - 0.5) * 0.08;
+              const e = cl.edge[i];
+              dr = 152 * v * (1 - e * 0.35); dg = 132 * v * (1 - e * 0.38); db = 102 * v * (1 - e * 0.4);
+              dgl = 0.03;
+            } else if (tn === 4) { // 湿った泥：暗い茶色・ツヤ
+              const v = 0.85 + 0.25 * HM.hash2((x / K) >> 3, (y / K) >> 3, 33);
+              dr = 64 * v; dg = 45 * v; db = 31 * v;
+              dgl = 0.36 * HM.smooth(0.002, 0.02, d);
+            } else if (tn === 5) { // 溝の詰まり：黒褐色＋おがくず・繊維の明るい粒
+              const v = 0.8 + 0.3 * HM.hash2(x >> 1, y >> 1, 34);
+              const fleck = HM.hash2(x, y, 35) > 0.9 ? 1 : 0;
+              dr = fleck ? 150 : 56 * v; dg = fleck ? 112 : 44 * v; db = fleck ? 66 : 30 * v;
+              dgl = 0.12;
+            } else { // 砂・ほこりの膜：粒状で明るい
+              const g2 = HM.hash2(x, y, 36);
+              const v = 0.82 + 0.3 * g2;
+              dr = 178 * v; dg = 162 * v; db = 132 * v;
+              dgl = 0.02;
+            }
+            // おがくずの斑点（参考動画②）
+            if (tn !== 5 && cl.speck[i]) { dr = dr * 0.4 + 128 * 0.6; dg = dg * 0.4 + 90 * 0.6; db = db * 0.4 + 52 * 0.6; }
+            // ブラシの毛目（薄い膜に筋が残る）
+            const bs = cl.bstr[i];
+            if (bs > 0 && d < 0.02) {
+              const a = cl.bang[i] * TAU / 256;
+              const s = Math.sin((x * -Math.sin(a) + y * Math.cos(a)) * 2.4 / K + HM.hash2(x >> 3, y >> 3, 37) * 3);
+              const k = 1 + s * 0.16 * bs;
+              dr *= k; dg *= k; db *= k;
+            }
+          }
+          else if (this.straw[i] && d > 0.004) { const sv = 0.85 + 0.2 * HM.hash2(x, y, 8); dr = 196 * sv; dg = 164 * sv; db = 92 * sv; }
           else if (this.tint[i] === 1) { dr = 34 * nv; dg = 30 * nv; db = 30 * nv; }
           else if (this.tint[i] === 2) { dr = 110 * nv; dg = 80 * nv; db = 130 * nv; }
           else { dr = 74 * nv; dg = 56 * nv; db = 38 * nv; }
           r += (dr - r) * t; g += (dg - g) * t; b += (db - b) * t;
-          gloss = gloss * (1 - t) + 0.1 * t;
+          gloss = gloss * (1 - t) + dgl * t;
         }
         // オイル
         const ol = this.oil[i];

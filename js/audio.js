@@ -60,6 +60,32 @@
 
   const rnd = HM.rng(1234);
   const noise = () => rnd() * 2 - 1;
+  // 乾いた泥が割れて剥がれる：パキッ＋ボロボロ（変化を出すため複数生成）
+  function crackGen(sr, pitch) {
+    return makeData(sr, 0.5, (L, R, n) => {
+      const bp = new Biquad('bp', 1700 * pitch, 1.4, sr), lp = new Biquad('lp', 500 * pitch, 0.8, sr);
+      for (let i = 0; i < n; i++) {
+        const t = i / sr;
+        const snap = t < 0.004 ? noise() * (1 - t / 0.004) * 1.5 : 0;
+        const crumble = (rnd() < 0.03 + 0.25 * Math.exp(-t / 0.05) ? 1 : 0.1) * Math.exp(-t / 0.16);
+        const v = bp.p(noise()) * crumble * 1.1 + lp.p(noise()) * Math.exp(-t / 0.08) * 0.9 + snap;
+        L[i] = v; R[i] = v * (0.9 + 0.1 * pitch);
+      }
+    });
+  }
+  // 湿った泥：ぬちゃっ
+  function squelchGen(sr, pitch) {
+    return makeData(sr, 0.4, (L, R, n) => {
+      const lp = new Biquad('lp', 900, 3, sr);
+      let ph = 0;
+      for (let i = 0; i < n; i++) {
+        const t = i / sr, env = Math.min(1, t / 0.02) * Math.exp(-t / 0.12);
+        const f = (260 + 420 * Math.sin(Math.min(1, t / 0.25) * Math.PI)) * pitch; ph += f / sr;
+        const v = (lp.p(noise()) * 1.3 + Math.sin(ph * 2 * Math.PI) * 0.25) * env * (1 + 0.5 * Math.sin(t * 2 * Math.PI * 31));
+        L[i] = v; R[i] = v;
+      }
+    });
+  }
 
   const GEN = {
     knife: (sr) => loopFade(makeData(sr, 1.3, (L, R, n) => {
@@ -170,6 +196,47 @@
       const ev = []; for (let k = 0; k < 7; k++) ev.push([rnd() * 0.35, 2000 + rnd() * 3000]);
       for (let i = 0; i < n; i++) { const t = i / sr; let v = 0; for (const [s, f] of ev) { const tt = t - s; if (tt > 0) v += Math.sin(tt * 2 * Math.PI * f) * Math.exp(-tt / 0.08); } L[i] = v; R[i] = v * 0.8; }
     }),
+    // ---- お手入れモード ----
+    scrape: (sr) => loopFade(makeData(sr, 1.0, (L, R, n) => { // ピック先端が角質を擦る（細かい金属的な擦過）
+      const bp = new Biquad('bp', 3400, 2.4, sr), bp2 = new Biquad('bp', 1500, 1.6, sr);
+      for (let i = 0; i < n; i++) {
+        const tick = rnd() < 0.012 ? 1 : 0;
+        const v = bp.p(noise()) * (0.6 + tick * 3) + bp2.p(noise()) * 0.25;
+        L[i] = v; R[i] = v * 0.92;
+      }
+    }), sr, 0.1),
+    crack1: (sr) => crackGen(sr, 0.9), crack2: (sr) => crackGen(sr, 1.1), crack3: (sr) => crackGen(sr, 0.75),
+    squelch1: (sr) => squelchGen(sr, 1), squelch2: (sr) => squelchGen(sr, 1.25),
+    pop: (sr) => makeData(sr, 0.18, (L, R, n) => { // 小石が外れる：硬いクリック
+      const bp = new Biquad('bp', 2600, 3, sr);
+      for (let i = 0; i < n; i++) { const t = i / sr; const v = bp.p(noise()) * Math.exp(-t / 0.012) * 1.4 + Math.sin(t * 2 * Math.PI * 1850) * Math.exp(-t / 0.03) * 0.5; L[i] = v; R[i] = v; }
+    }),
+    tick: (sr) => makeData(sr, 0.08, (L, R, n) => { // 石に当たる・跳ねる
+      for (let i = 0; i < n; i++) { const t = i / sr; const v = (Math.sin(t * 2 * Math.PI * 2900) + 0.6 * Math.sin(t * 2 * Math.PI * 4300)) * Math.exp(-t / 0.012) + (t < 0.002 ? noise() * 0.6 : 0); L[i] = v; R[i] = v; }
+    }),
+    rustle: (sr) => makeData(sr, 0.35, (L, R, n) => { // 藁を引く：乾いたカサカサ
+      const hp = new Biquad('hp', 2500, 0.8, sr);
+      for (let i = 0; i < n; i++) { const t = i / sr; const env = Math.sin(Math.min(1, t / 0.35) * Math.PI); const v = hp.p(noise()) * (rnd() < 0.15 ? 1 : 0.25) * env; L[i] = v; R[i] = v * 0.85; }
+    }),
+    snap: (sr) => makeData(sr, 0.12, (L, R, n) => {
+      const bp = new Biquad('bp', 3800, 1.5, sr);
+      for (let i = 0; i < n; i++) { const t = i / sr; const v = bp.p(noise()) * Math.exp(-t / 0.018); L[i] = v; R[i] = v; }
+    }),
+    brushL: (sr) => loopFade(makeData(sr, 1.2, (L, R, n) => { // ブラシ：毛先のサッサッ
+      const bp = new Biquad('bp', 5200, 0.9, sr), hp = new Biquad('hp', 2200, 0.7, sr);
+      let am = 0;
+      for (let i = 0; i < n; i++) { am += (rnd() - am) * 0.004; const v = hp.p(bp.p(noise())) * (0.5 + am); L[i] = v; R[i] = v * 0.95; }
+    }), sr, 0.15),
+    thunk: (sr) => makeData(sr, 0.25, (L, R, n) => { // 溝から詰まりが抜ける：鈍いポコッ
+      const lp = new Biquad('lp', 700, 1.2, sr);
+      let ph = 0;
+      for (let i = 0; i < n; i++) { const t = i / sr; ph += (180 - 90 * Math.min(1, t / 0.06)) / sr; const v = Math.sin(ph * 2 * Math.PI) * Math.exp(-t / 0.05) * 0.8 + lp.p(noise()) * Math.exp(-t / 0.03); L[i] = v; R[i] = v; }
+    }),
+    hoofKnock: (sr) => makeData(sr, 0.3, (L, R, n) => { // 脚を持ち上げる：蹄が床を離れるコトッ
+      const lp = new Biquad('lp', 900, 0.9, sr);
+      let ph = 0;
+      for (let i = 0; i < n; i++) { const t = i / sr; ph += (140 - 50 * t) / sr; const v = Math.sin(ph * 2 * Math.PI) * Math.exp(-t / 0.06) + lp.p(noise()) * Math.exp(-t / 0.02) * 0.8; L[i] = v; R[i] = v; }
+    }),
     ambient: (sr) => loopFade(makeData(sr, 9, (L, R, n) => {
       const lp = new Biquad('lp', 260, 0.7, sr), lp2 = new Biquad('lp', 1200, 0.7, sr);
       let br = 0, br2 = 0;
@@ -229,7 +296,7 @@
     });
   }
   // 基準：持続SE -27dBFS、瞬間的なSE（ピークが立つ）-31dBFS、BGM は SE 比 -6dB、環境音はさらに控えめ
-  const TARGET = { bgm: -33, ambient: -40, rasp: -29, pick: -29, nip: -31, clang: -32, crumble: -30, warn: -30, chime: -30, ding: -31, sparkle: -31, growl: -29, snort: -28 };
+  const TARGET = { bgm: -33, ambient: -40, rasp: -29, pick: -29, scrape: -33, brushL: -31, pop: -31, tick: -34, crack1: -29, crack2: -29, crack3: -29, squelch1: -30, squelch2: -30, rustle: -31, snap: -32, thunk: -29, hoofKnock: -29, nip: -31, clang: -32, crumble: -30, warn: -30, chime: -30, ding: -31, sparkle: -31, growl: -29, snort: -28 };
   const SE_DEFAULT = -27;
 
   A.init = function () {
