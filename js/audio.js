@@ -264,11 +264,12 @@
     };
     ['touchend', 'click', 'pointerup', 'keydown'].forEach(ev => window.addEventListener(ev, unlock, { passive: true }));
     document.addEventListener('visibilitychange', () => { if (document.hidden) ctx.suspend(); else if (A.unlocked) ctx.resume(); });
-    A.setMuted(localStorage.getItem('hoofmaster.mute') === '1');
+    let mute = false; try { mute = localStorage.getItem('hoofmaster.mute') === '1'; } catch (e) { /* 使えない環境 */ }
+    A.setMuted(mute);
   };
 
   A.setMuted = function (m) {
-    A.muted = m; localStorage.setItem('hoofmaster.mute', m ? '1' : '0');
+    A.muted = m; try { localStorage.setItem('hoofmaster.mute', m ? '1' : '0'); } catch (e) { /* 使えない環境 */ }
     if (A.master) A.master.gain.setTargetAtTime(m ? 0 : 1, A.ctx.currentTime, 0.02);
   };
 
