@@ -410,10 +410,10 @@
     const lowQ = S.quality > 0 ? 0.5 : 1;
     // 音
     const sv = HM.clamp(speed / 700, 0, 1);
-    if (tool === 'knife') A.loopSet('knife', removed > 0.002 ? 0.25 + sv * 0.85 : 0.08 * sv, 0.75 + HM.clamp(speed / 1600, 0, 0.7));
-    if (tool === 'rasp') A.loopSet('rasp', removed > 0.0005 || ev.flareGone ? 0.3 + sv * 0.8 : 0.12 * sv, 0.8 + HM.clamp(speed / 1400, 0, 0.6));
-    if (tool === 'oil') A.loopSet('oil', 0.3 + sv * 0.6, 0.9 + sv * 0.3);
-    if (tool === 'water') A.loopSet('steam', ev.steam > 0.01 ? 0.5 + sv * 0.5 : 0.1, 1);
+    if (tool === 'knife') A.loopSet('knife', removed > 0.002 ? 0.2 + sv * 0.5 : 0.06 * sv, 0.75 + HM.clamp(speed / 1600, 0, 0.7));
+    if (tool === 'rasp') A.loopSet('rasp', removed > 0.0005 || ev.flareGone ? 0.22 + sv * 0.5 : 0.08 * sv, 0.8 + HM.clamp(speed / 1400, 0, 0.6));
+    if (tool === 'oil') A.loopSet('oil', 0.2 + sv * 0.4, 0.9 + sv * 0.3);
+    if (tool === 'water') A.loopSet('steam', ev.steam > 0.01 ? 0.35 + sv * 0.35 : 0.08, 1);
     // 粒子
     if (tool === 'pick' && dirt > 0.002) {
       P.emit('clod', c.x, c.y, Math.min(6, 1 + dirt * 30) * lowQ | 0, { vx, spread: 10 });
@@ -803,6 +803,18 @@
     $('hdNext').onclick = nextHoof;
     $('btnMenu').onclick = () => { if (S.screen === 'work') { endTool(true); setScreen('pause'); } };
     $('pResume').onclick = () => setScreen('work');
+    // 音量スライダー（タイトルと一時停止の2か所、値は同期）
+    for (const k of ['se', 'bgm']) {
+      const els = [$('vol-' + k), $('vol-' + k + '-t')];
+      els.forEach(el => {
+        el.value = Math.round(A.vol[k] * 100);
+        el.addEventListener('input', () => {
+          A.setVol(k, el.value / 100);
+          els.forEach(o => { if (o !== el) o.value = el.value; });
+          if (k === 'se' && cool('volPreview', 120)) A.play('nip', { vol: 0.9 });
+        });
+      });
+    }
     $('pReset').onclick = () => { resetView(); setScreen('work'); };
     $('pQuit').onclick = () => { A.stopAllLoops(); S.phase = 'none'; setScreen('title'); };
     $('rsShare').onclick = share;

@@ -56,6 +56,8 @@
       <button id="btnStart" class="big">仕事を始める</button>
       <button id="btnDaily"></button>
       <div class="row"><button id="btnShop">道具・馬房</button><button id="btnZukan">図鑑</button></div>
+      <div class="vol"><label for="vol-se-t">効果音</label><input id="vol-se-t" type="range" min="0" max="100" step="5"></div>
+      <div class="vol"><label for="vol-bgm-t">BGM</label><input id="vol-bgm-t" type="range" min="0" max="100" step="5"></div>
     </div>
     <div class="status"><span>称号：<b id="tTitle"></b></span><span>🪙 <b id="tCoins">0</b></span><button id="btnSound" aria-label="音">🔊</button></div>
     <p class="credit">素材はすべて手続き生成（CREDITS.md）</p>
@@ -124,6 +126,8 @@
     <div class="card">
       <h2>一時停止</h2>
       <button id="pResume" class="big">続ける</button>
+      <div class="vol"><label for="vol-se">効果音</label><input id="vol-se" type="range" min="0" max="100" step="5"></div>
+      <div class="vol"><label for="vol-bgm">BGM・環境音</label><input id="vol-bgm" type="range" min="0" max="100" step="5"></div>
       <button id="pReset">視点リセット</button>
       <button id="pQuit">タイトルへ戻る</button>
       <p class="small">操作：ドラッグ＝削る／2本指＝回転・拡大／蹄の外をドラッグ＝回転<br>PC：ホイール＝拡大、右ドラッグ＝回転、1〜6＝道具、V＝側面</p>

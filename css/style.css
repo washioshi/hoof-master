@@ -138,3 +138,6 @@ button.big { font-size: 18px; font-weight: 700; padding: 14px 18px; background: 
 .credit { font-size: 10px; color: #7d6a52; margin: 6px 0 0; }
 #inspect { justify-content: flex-end; background: linear-gradient(rgba(8, 5, 3, 0), rgba(8, 5, 3, 0.55) 55%); }
 #inspect .card { gap: 8px; }
+.vol { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--ink2); }
+.vol label { width: 84px; flex: none; }
+.vol input { flex: 1; accent-color: #d9a74c; height: 28px; touch-action: pan-x; }

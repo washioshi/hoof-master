@@ -54,7 +54,7 @@
     for (const c of ch) for (let i = 0; i < c.length; i++) { let v = c[i] * g; if (Math.abs(v) > 0.9) v = Math.sign(v) * (0.9 + 0.1 * Math.tanh((Math.abs(v) - 0.9) * 10)); c[i] = v; }
     delete ch._pk;
     const after = activeRMS(ch);
-    A.report[name] = { targetDb, measuredDb: +(20 * Math.log10(after || 1e-9)).toFixed(1), gain: +g.toFixed(2) };
+    A.report[name] = { targetDb, measuredDb: +(20 * Math.log10(after || 1e-9)).toFixed(1), peakDb: +(20 * Math.log10(peakOf(ch))).toFixed(1), gain: +g.toFixed(2) };
     return ch;
   }
 
@@ -228,7 +228,9 @@
       if (p && p.then) p.then(b => res(done(b))).catch(() => res(null));
     });
   }
-  const TARGET = { bgm: -26, ambient: -32 }; // SE は -20dBFS、BGM は SE 比 -6dB
+  // 基準：持続SE -27dBFS、瞬間的なSE（ピークが立つ）-31dBFS、BGM は SE 比 -6dB、環境音はさらに控えめ
+  const TARGET = { bgm: -33, ambient: -40, rasp: -29, pick: -29, nip: -31, clang: -32, crumble: -30, warn: -30, chime: -30, ding: -31, sparkle: -31, growl: -29, snort: -28 };
+  const SE_DEFAULT = -27;
 
   A.init = function () {
     if (!AC) return;
@@ -243,7 +245,7 @@
     for (const k in GEN) {
       let ch = GEN[k](sr);
       ch = trimLead(ch, 0.0005);
-      ch = normalize(k, ch, TARGET[k] != null ? TARGET[k] : -20);
+      ch = normalize(k, ch, TARGET[k] != null ? TARGET[k] : SE_DEFAULT);
       const b = ctx.createBuffer(2, ch[0].length, sr);
       b.getChannelData(0).set(ch[0]); b.getChannelData(1).set(ch[1]);
       A.buf[k] = b;
@@ -264,10 +266,25 @@
     };
     ['touchend', 'click', 'pointerup', 'keydown'].forEach(ev => window.addEventListener(ev, unlock, { passive: true }));
     document.addEventListener('visibilitychange', () => { if (document.hidden) ctx.suspend(); else if (A.unlocked) ctx.resume(); });
+    try { const v = JSON.parse(localStorage.getItem('hoofmaster.vol') || '{}'); if (v.se != null) A.vol.se = v.se; if (v.bgm != null) A.vol.bgm = v.bgm; } catch (e) { /* 使えない環境 */ }
+    A.applyVol();
     let mute = false; try { mute = localStorage.getItem('hoofmaster.mute') === '1'; } catch (e) { /* 使えない環境 */ }
     A.setMuted(mute);
   };
 
+  // プレイヤーが調整できる音量（0〜1）。BGM は環境音も一緒に動かす
+  A.vol = { se: 0.8, bgm: 0.8 };
+  A.applyVol = function () {
+    if (!A.ctx) return;
+    const t = A.ctx.currentTime;
+    A.seBus.gain.setTargetAtTime(A.vol.se, t, 0.03);
+    A.bgmBus.gain.setTargetAtTime(A.vol.bgm, t, 0.03);
+    A.ambBus.gain.setTargetAtTime(A.vol.bgm, t, 0.03);
+  };
+  A.setVol = function (kind, v) {
+    A.vol[kind] = HM.clamp(v, 0, 1); A.applyVol();
+    try { localStorage.setItem('hoofmaster.vol', JSON.stringify(A.vol)); } catch (e) { /* 使えない環境 */ }
+  };
   A.setMuted = function (m) {
     A.muted = m; try { localStorage.setItem('hoofmaster.mute', m ? '1' : '0'); } catch (e) { /* 使えない環境 */ }
     if (A.master) A.master.gain.setTargetAtTime(m ? 0 : 1, A.ctx.currentTime, 0.02);
