@@ -611,10 +611,8 @@
     const perfect = !failed && sc.total >= 80 && S.hoofHurts === 0;
     sv.combo = perfect ? sv.combo + 1 : 0;
     sv.bestCombo = Math.max(sv.bestCombo, sv.combo);
-    const par = S.hoof.sp.par;
-    const timeBonus = !failed && time < par ? Math.round((par - time) * 0.6) : 0;
     const comboMult = 1 + Math.min(10, sv.combo) * 0.05;
-    let coins = Math.round(sc.total * S.hoof.sp.mult * (S.horse.daily && sv.daily !== HM.todayStr() ? 1.5 : 1) * comboMult * 0.5) + timeBonus;
+    let coins = Math.round(sc.total * S.hoof.sp.mult * (S.horse.daily && sv.daily !== HM.todayStr() ? 1.5 : 1) * comboMult * 0.5); // 時間は報酬にも点数にも影響しない（のんびり遊べるように）
     if (failed) coins = Math.round(coins * 0.5);
     const res = { leg: S.hoof.spec.leg, score: failed ? Math.min(sc.total, 30) : sc.total, rank, parts: sc.parts, before: S.before, after, time, coins, combo: sv.combo, hurts: S.hoofHurts, failed };
     S.results.push(res);
@@ -625,7 +623,7 @@
     $('hdTitle').textContent = failed ? '施術中止…' : `${res.leg} 完了`;
     $('hdScore').innerHTML = `<b class="rank r${rank}">${rank}</b><span>${res.score}<small>点</small></span>`;
     $('hdBreak').innerHTML = Object.entries(sc.parts).map(([k, v]) => `<li><span>${k}</span><i><u style="width:${(v / ({ '掃除': 14, 'ソール': 18, '蹄壁の長さ': 22, '形（張り出し）': 12, '平ら・バランス': 12, '艶': 7, '安全': 15 }[k]) * 100).toFixed(0)}%"></u></i><b>${v.toFixed(0)}</b></li>`).join('');
-    $('hdMeta').textContent = `${time.toFixed(0)}秒${timeBonus ? '（速さボーナス +' + timeBonus + '）' : ''}・${coins}コイン${sv.combo > 1 ? '・' + sv.combo + 'コンボ' : ''}`;
+    $('hdMeta').textContent = `${fmtTime(time)}・${coins}コイン${sv.combo > 1 ? '・' + sv.combo + 'コンボ' : ''}`;
     const ba = $('hdBA'); ba.innerHTML = '';
     const b1 = res.before.cloneNode ? cloneCanvas(res.before) : res.before, a1 = cloneCanvas(res.after);
     const w1 = document.createElement('div'); w1.className = 'baimg'; w1.appendChild(b1); w1.insertAdjacentHTML('beforeend', '<em>BEFORE</em>');
