@@ -37,7 +37,7 @@ js/render.js      WebGL 描画（CPU フォールバックあり）
 js/fx.js          背景・脚・道具・パーティクル・側面ビュー
 js/audio.js       効果音/BGM の合成と RMS 正規化
 js/game.js        ゲーム進行・入力・UI・シェア
-og.png            OGP 画像（1200×630）
+og.jpg            共有時のサムネイル（OGP、1200×630）
 DESIGN.md         参考画像の観察メモと設計
 CREDITS.md        素材の出典
 ```
