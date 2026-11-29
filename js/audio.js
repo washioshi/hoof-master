@@ -1,0 +1,323 @@
+'use strict';
+/* サウンド：起動時に全SE/BGMを合成 → RMS実測で正規化 → AudioBuffer */
+(function (HM) {
+  const AC = window.AudioContext || window.webkitAudioContext;
+  const A = HM.audio = { ok: false, muted: false, report: {}, loops: {} };
+
+  // ---- 簡易バイクアッド（RBJ） ----
+  function Biquad(type, f, q, sr) {
+    const w = 2 * Math.PI * f / sr, cs = Math.cos(w), sn = Math.sin(w), al = sn / (2 * q);
+    let b0, b1, b2, a0, a1, a2;
+    if (type === 'lp') { b0 = (1 - cs) / 2; b1 = 1 - cs; b2 = b0; a0 = 1 + al; a1 = -2 * cs; a2 = 1 - al; }
+    else if (type === 'hp') { b0 = (1 + cs) / 2; b1 = -(1 + cs); b2 = b0; a0 = 1 + al; a1 = -2 * cs; a2 = 1 - al; }
+    else { b0 = al; b1 = 0; b2 = -al; a0 = 1 + al; a1 = -2 * cs; a2 = 1 - al; }
+    this.b0 = b0 / a0; this.b1 = b1 / a0; this.b2 = b2 / a0; this.a1 = a1 / a0; this.a2 = a2 / a0;
+    this.x1 = this.x2 = this.y1 = this.y2 = 0;
+  }
+  Biquad.prototype.p = function (x) {
+    const y = this.b0 * x + this.b1 * this.x1 + this.b2 * this.x2 - this.a1 * this.y1 - this.a2 * this.y2;
+    this.x2 = this.x1; this.x1 = x; this.y2 = this.y1; this.y1 = y; return y;
+  };
+
+  function makeData(sr, dur, fn) {
+    const n = Math.max(1, Math.floor(sr * dur));
+    const L = new Float32Array(n), R = new Float32Array(n);
+    fn(L, R, n, sr);
+    return [L, R];
+  }
+  function loopFade(ch, sr, fade) { // ループ端をクロスフェード
+    const n = ch[0].length, f = Math.floor(sr * fade);
+    for (const c of ch) for (let i = 0; i < f; i++) { const t = i / f; const a = c[i], b = c[n - f + i]; c[i] = a * t + b * (1 - t); }
+    return ch.map(c => c.slice(0, n - f));
+  }
+  function trimLead(ch, th) { // 先頭無音トリム
+    let s = 0; const c = ch[0];
+    while (s < c.length - 1 && Math.abs(c[s]) < th && Math.abs(ch[1][s]) < th) s++;
+    return s > 0 ? ch.map(x => x.slice(s)) : ch;
+  }
+  function activeRMS(ch) { // 無音部を除いた RMS（20ms 窓で -50dB 以上）
+    const c = ch[0], c2 = ch[1], win = 882;
+    let sum = 0, cnt = 0;
+    for (let s = 0; s < c.length; s += win) {
+      let ws = 0, n = 0;
+      for (let i = s; i < Math.min(c.length, s + win); i++) { const v = (c[i] + c2[i]) * 0.5; ws += v * v; n++; }
+      const r = Math.sqrt(ws / n);
+      if (r > 0.00316 * peakOf(ch)) { sum += ws; cnt += n; }
+    }
+    return cnt ? Math.sqrt(sum / cnt) : 0;
+  }
+  function peakOf(ch) { if (ch._pk) return ch._pk; let p = 0; for (const c of ch) for (let i = 0; i < c.length; i++) p = Math.max(p, Math.abs(c[i])); ch._pk = p || 1e-9; return ch._pk; }
+  function normalize(name, ch, targetDb) {
+    const before = activeRMS(ch);
+    const tgt = Math.pow(10, targetDb / 20);
+    const g = before > 0 ? tgt / before : 1;
+    for (const c of ch) for (let i = 0; i < c.length; i++) { let v = c[i] * g; if (Math.abs(v) > 0.9) v = Math.sign(v) * (0.9 + 0.1 * Math.tanh((Math.abs(v) - 0.9) * 10)); c[i] = v; }
+    delete ch._pk;
+    const after = activeRMS(ch);
+    A.report[name] = { targetDb, measuredDb: +(20 * Math.log10(after || 1e-9)).toFixed(1), gain: +g.toFixed(2) };
+    return ch;
+  }
+
+  const rnd = HM.rng(1234);
+  const noise = () => rnd() * 2 - 1;
+
+  const GEN = {
+    knife: (sr) => loopFade(makeData(sr, 1.3, (L, R, n) => {
+      const bp = new Biquad('bp', 3600, 0.8, sr), hp = new Biquad('hp', 1400, 0.7, sr), bp2 = new Biquad('bp', 5200, 1.5, sr);
+      let am = 0;
+      for (let i = 0; i < n; i++) { am += (rnd() - am) * 0.0008; const x = noise(); const v = hp.p(bp.p(x)) * (0.7 + 0.6 * am) + bp2.p(x) * 0.25; L[i] = v; R[i] = v * 0.95; }
+    }), sr, 0.12),
+    rasp: (sr) => loopFade(makeData(sr, 1.1, (L, R, n) => {
+      const bp = new Biquad('bp', 2300, 1.1, sr), bp2 = new Biquad('bp', 750, 1.4, sr), hp = new Biquad('hp', 300, 0.7, sr);
+      let ph = 0;
+      for (let i = 0; i < n; i++) {
+        ph += (68 + 18 * Math.sin(i / sr * 7)) / sr;
+        const tooth = Math.pow(Math.max(0, Math.sin(ph * Math.PI * 2)), 6);
+        const x = noise();
+        const v = hp.p(bp.p(x) * (0.25 + 1.1 * tooth) + bp2.p(x) * 0.5 * (0.3 + tooth));
+        L[i] = v; R[i] = v;
+      }
+    }), sr, 0.1),
+    nip: (sr) => makeData(sr, 0.4, (L, R, n) => {
+      const bp = new Biquad('bp', 2600, 1.0, sr), lp = new Biquad('lp', 5000, 0.7, sr);
+      let ph = 0;
+      for (let i = 0; i < n; i++) {
+        const t = i / sr;
+        const click = t < 0.003 ? noise() * (1 - t / 0.003) : 0;
+        const crack = bp.p(noise()) * Math.exp(-t / 0.035) * 1.6;
+        const f = 60 + 70 * Math.exp(-t / 0.03); ph += f / sr;
+        const thump = Math.sin(ph * Math.PI * 2) * Math.exp(-t / 0.07) * 0.8;
+        const ring = (Math.sin(t * 2 * Math.PI * 3150) + 0.6 * Math.sin(t * 2 * Math.PI * 4730)) * Math.exp(-t / 0.09) * 0.12;
+        const v = lp.p(click * 1.2 + crack + ring) + thump;
+        L[i] = v; R[i] = v;
+      }
+    }),
+    pick: (sr) => makeData(sr, 0.22, (L, R, n) => {
+      const bp = new Biquad('bp', 1300, 1.6, sr), lp = new Biquad('lp', 400, 0.8, sr);
+      for (let i = 0; i < n; i++) {
+        const t = i / sr; const env = Math.min(1, t / 0.004) * Math.exp(-t / 0.07);
+        const grain = rnd() < 0.08 ? 1.6 : 0.55;
+        const x = noise();
+        const v = (bp.p(x) * grain + lp.p(x) * 0.8) * env;
+        L[i] = v; R[i] = v;
+      }
+    }),
+    oil: (sr) => loopFade(makeData(sr, 1.2, (L, R, n) => {
+      const lp = new Biquad('lp', 900, 0.8, sr), bp = new Biquad('bp', 1800, 2, sr);
+      let am = 0;
+      for (let i = 0; i < n; i++) { am += (rnd() - am) * 0.002; const x = noise(); const v = lp.p(x) * (0.4 + am) + bp.p(x) * 0.25 * am; L[i] = v; R[i] = v; }
+    }), sr, 0.15),
+    steam: (sr) => loopFade(makeData(sr, 1.2, (L, R, n) => {
+      const hp = new Biquad('hp', 3800, 0.7, sr);
+      for (let i = 0; i < n; i++) { const v = hp.p(noise()) * (0.8 + 0.2 * Math.sin(i / sr * 13)); L[i] = v; R[i] = v * 0.9; }
+    }), sr, 0.15),
+    warn: (sr) => makeData(sr, 0.32, (L, R, n) => {
+      for (let i = 0; i < n; i++) {
+        const t = i / sr; const f = t < 0.14 ? 880 : 660; const tt = t < 0.14 ? t : t - 0.16;
+        const env = tt < 0 ? 0 : Math.min(1, tt / 0.005) * Math.exp(-tt / 0.06);
+        const v = (Math.sin(t * 2 * Math.PI * f) + 0.3 * Math.sin(t * 4 * Math.PI * f)) * env; L[i] = v; R[i] = v;
+      }
+    }),
+    snort: (sr) => makeData(sr, 0.7, (L, R, n) => {
+      const bp = new Biquad('bp', 500, 1.2, sr), bp2 = new Biquad('bp', 1100, 2, sr);
+      let ph = 0;
+      for (let i = 0; i < n; i++) {
+        const t = i / sr;
+        const env = Math.min(1, t / 0.02) * Math.exp(-t / 0.18) * (1 + 0.6 * Math.sin(t * 2 * Math.PI * 23));
+        ph += (85 + 20 * Math.sin(t * 9)) / sr;
+        const gr = (ph % 1) * 2 - 1;
+        const v = (bp.p(noise()) * 1.2 + bp2.p(noise()) * 0.4 + gr * 0.18) * env;
+        L[i] = v; R[i] = v * 0.9;
+      }
+    }),
+    growl: (sr) => makeData(sr, 0.9, (L, R, n) => {
+      const lp = new Biquad('lp', 600, 1.5, sr);
+      let ph = 0;
+      for (let i = 0; i < n; i++) {
+        const t = i / sr; const env = Math.min(1, t / 0.06) * Math.exp(-Math.max(0, t - 0.4) / 0.15);
+        ph += (62 + 8 * Math.sin(t * 31)) / sr;
+        const saw = (ph % 1) * 2 - 1;
+        const v = lp.p(saw * (0.7 + 0.3 * Math.sin(t * 2 * Math.PI * 27)) + noise() * 0.15) * env; L[i] = v; R[i] = v;
+      }
+    }),
+    chime: (sr) => makeData(sr, 1.6, (L, R, n) => {
+      const notes = [523.25, 659.25, 783.99, 1046.5];
+      for (let i = 0; i < n; i++) {
+        const t = i / sr; let v = 0;
+        notes.forEach((f, k) => { const tt = t - k * 0.09; if (tt > 0) v += (Math.sin(tt * 2 * Math.PI * f) + 0.25 * Math.sin(tt * 2 * Math.PI * f * 2.76)) * Math.exp(-tt / 0.5) * Math.min(1, tt / 0.004); });
+        L[i] = v; R[i] = v;
+      }
+    }),
+    ding: (sr) => makeData(sr, 0.8, (L, R, n) => {
+      for (let i = 0; i < n; i++) { const t = i / sr; const v = (Math.sin(t * 2 * Math.PI * 1318.5) + 0.3 * Math.sin(t * 2 * Math.PI * 3637)) * Math.exp(-t / 0.25) * Math.min(1, t / 0.003); L[i] = v; R[i] = v; }
+    }),
+    clang: (sr) => makeData(sr, 0.5, (L, R, n) => {
+      for (let i = 0; i < n; i++) {
+        const t = i / sr;
+        const v = (Math.sin(t * 2 * Math.PI * 2210) + 0.7 * Math.sin(t * 2 * Math.PI * 3390) + 0.5 * Math.sin(t * 2 * Math.PI * 5120)) * Math.exp(-t / 0.08) + (t < 0.004 ? noise() : 0);
+        L[i] = v; R[i] = v;
+      }
+    }),
+    crumble: (sr) => makeData(sr, 0.8, (L, R, n) => {
+      const lp = new Biquad('lp', 900, 0.7, sr), bp = new Biquad('bp', 2400, 1.2, sr);
+      for (let i = 0; i < n; i++) {
+        const t = i / sr; const env = Math.exp(-t / 0.22) * Math.min(1, t / 0.003);
+        const crackle = rnd() < 0.02 + 0.1 * Math.exp(-t / 0.1) ? 1 : 0.15;
+        const x = noise(); const v = (lp.p(x) * 1.2 + bp.p(x) * crackle) * env; L[i] = v; R[i] = v;
+      }
+    }),
+    sparkle: (sr) => makeData(sr, 0.7, (L, R, n) => {
+      const ev = []; for (let k = 0; k < 7; k++) ev.push([rnd() * 0.35, 2000 + rnd() * 3000]);
+      for (let i = 0; i < n; i++) { const t = i / sr; let v = 0; for (const [s, f] of ev) { const tt = t - s; if (tt > 0) v += Math.sin(tt * 2 * Math.PI * f) * Math.exp(-tt / 0.08); } L[i] = v; R[i] = v * 0.8; }
+    }),
+    ambient: (sr) => loopFade(makeData(sr, 9, (L, R, n) => {
+      const lp = new Biquad('lp', 260, 0.7, sr), lp2 = new Biquad('lp', 1200, 0.7, sr);
+      let br = 0, br2 = 0;
+      for (let i = 0; i < n; i++) {
+        br = (br + noise() * 0.02) * 0.998; br2 = (br2 + noise() * 0.02) * 0.998;
+        const t = i / sr;
+        const creak = (t > 3.1 && t < 3.6) ? Math.sin(t * 2 * Math.PI * (180 + 40 * Math.sin(t * 30))) * 0.05 * Math.sin((t - 3.1) / 0.5 * Math.PI) : 0;
+        L[i] = lp.p(br) * 2 + lp2.p(noise()) * 0.02 + creak; R[i] = lp.p(br2) * 2 + creak * 0.7;
+      }
+    }), sr, 0.6),
+  };
+  // BGM（静かなローファイ）は OfflineAudioContext でネイティブに非同期レンダリング（起動をブロックしない）
+  function renderBgm(sr) {
+    const OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+    if (!OAC) return Promise.resolve(null);
+    const bpm = 74, beat = 60 / bpm, bars = 4, dur = beat * 4 * bars, tail = 2.5;
+    const total = Math.ceil((dur + tail) * sr);
+    const ctx = new OAC(2, total, sr);
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 3200; lp.connect(ctx.destination);
+    const bus = ctx.createGain(); bus.gain.value = 0.5; bus.connect(lp);
+    const nbuf = ctx.createBuffer(1, sr, sr); const nd = nbuf.getChannelData(0); for (let i = 0; i < nd.length; i++) nd[i] = noise();
+    const pan = (node, p) => { if (ctx.createStereoPanner) { const s = ctx.createStereoPanner(); s.pan.value = p; node.connect(s); s.connect(bus); } else node.connect(bus); };
+    const mtof = (m) => 440 * Math.pow(2, (m - 69) / 12);
+    const ep = (t, f, len, amp, p) => {
+      const g = ctx.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(amp, t + 0.008); g.gain.setTargetAtTime(0, t + 0.01, len / 3.2);
+      const o = ctx.createOscillator(); o.frequency.value = f * (1 + (rnd() - 0.5) * 0.003); o.connect(g);
+      const g2 = ctx.createGain(); g2.gain.setValueAtTime(amp * 0.22, t); g2.gain.setTargetAtTime(0, t, 0.12);
+      const o2 = ctx.createOscillator(); o2.frequency.value = f * 2; o2.connect(g2); g2.connect(g);
+      pan(g, p); o.start(t); o2.start(t); o.stop(t + len + 0.5); o2.stop(t + len + 0.5);
+    };
+    const bass = (t, f, len, amp) => { const g = ctx.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(amp, t + 0.01); g.gain.setTargetAtTime(0, t + 0.02, len / 2.5); const o = ctx.createOscillator(); o.frequency.value = f; o.connect(g); g.connect(bus); o.start(t); o.stop(t + len + 0.3); };
+    const kick = (t) => { const g = ctx.createGain(); g.gain.setValueAtTime(0.65, t); g.gain.setTargetAtTime(0, t, 0.06); const o = ctx.createOscillator(); o.frequency.setValueAtTime(110, t); o.frequency.exponentialRampToValueAtTime(48, t + 0.12); o.connect(g); g.connect(bus); o.start(t); o.stop(t + 0.4); };
+    const nz = (t, type, f, len, amp, p) => { const s = ctx.createBufferSource(); s.buffer = nbuf; const fl = ctx.createBiquadFilter(); fl.type = type; fl.frequency.value = f; const g = ctx.createGain(); g.gain.setValueAtTime(amp, t); g.gain.setTargetAtTime(0, t, len); s.connect(fl); fl.connect(g); pan(g, p); s.start(t, rnd() * 0.5); s.stop(t + len * 6); };
+    const chords = [[53, 57, 60, 64], [52, 55, 59, 62], [50, 53, 57, 60], [48, 52, 55, 59]];
+    for (let b = 0; b < bars; b++) {
+      const t0 = b * 4 * beat, c = chords[b];
+      c.forEach((m, k) => { ep(t0 + k * 0.012, mtof(m), beat * 3.2, 0.12, (k - 1.5) * 0.15); ep(t0 + beat * 2.5 + k * 0.01, mtof(m + (k === 3 ? 12 : 0)), beat * 1.8, 0.07, (k - 1.5) * 0.1); });
+      bass(t0, mtof(c[0] - 12), beat * 2, 0.22); bass(t0 + beat * 2, mtof(c[0] - 12 + (b % 2 ? 7 : 0)), beat * 1.6, 0.18);
+      for (let q = 0; q < 4; q++) {
+        const tb = t0 + q * beat;
+        if (q === 0 || q === 2) kick(tb);
+        if (q === 3 && b % 2) kick(tb + beat * 0.5);
+        if (q === 1 || q === 3) nz(tb, 'bandpass', 1800, 0.07, 0.35, 0);
+        nz(tb, 'highpass', 7000, 0.015, 0.12, 0.2); nz(tb + beat * 0.6, 'highpass', 7000, 0.015, 0.08, 0.2);
+      }
+    }
+    // ヴァイナルのチリチリ
+    for (let k = 0; k < 40; k++) nz(rnd() * dur, 'highpass', 3000, 0.003, 0.25, rnd() - 0.5);
+    const done = (buf) => {
+      const loopN = Math.floor(dur * sr);
+      return [0, 1].map(ci => { const c = buf.getChannelData(ci); const o = new Float32Array(loopN); o.set(c.subarray(0, loopN)); for (let i = loopN; i < c.length; i++) o[i - loopN] += c[i]; return o; });
+    };
+    return new Promise((res) => {
+      ctx.oncomplete = (e) => res(done(e.renderedBuffer));
+      const p = ctx.startRendering();
+      if (p && p.then) p.then(b => res(done(b))).catch(() => res(null));
+    });
+  }
+  const TARGET = { bgm: -26, ambient: -32 }; // SE は -20dBFS、BGM は SE 比 -6dB
+
+  A.init = function () {
+    if (!AC) return;
+    try { A.ctx = new AC({ latencyHint: 'interactive' }); } catch (e) { try { A.ctx = new AC(); } catch (e2) { return; } }
+    const ctx = A.ctx, sr = ctx.sampleRate;
+    A.master = ctx.createGain(); A.master.connect(ctx.destination);
+    A.seBus = ctx.createGain(); A.seBus.connect(A.master);
+    A.bgmBus = ctx.createGain(); A.bgmBus.connect(A.master);
+    A.ambBus = ctx.createGain(); A.ambBus.connect(A.master);
+    A.buf = {};
+    const t0 = performance.now();
+    for (const k in GEN) {
+      let ch = GEN[k](sr);
+      ch = trimLead(ch, 0.0005);
+      ch = normalize(k, ch, TARGET[k] != null ? TARGET[k] : -20);
+      const b = ctx.createBuffer(2, ch[0].length, sr);
+      b.getChannelData(0).set(ch[0]); b.getChannelData(1).set(ch[1]);
+      A.buf[k] = b;
+    }
+    A.genMs = Math.round(performance.now() - t0);
+    const tb = performance.now();
+    renderBgm(sr).then((ch) => {
+      if (!ch) return;
+      ch = normalize("bgm", ch, TARGET.bgm);
+      const b = ctx.createBuffer(2, ch[0].length, sr); b.getChannelData(0).set(ch[0]); b.getChannelData(1).set(ch[1]);
+      A.buf.bgm = b; A.bgmMs = Math.round(performance.now() - tb);
+      if (A.music && !A.music.m) startBgmNode();
+    });
+    A.ok = true;
+    const unlock = () => {
+      if (ctx.state !== 'running') ctx.resume();
+      if (!A.unlocked) { const s = ctx.createBufferSource(); s.buffer = ctx.createBuffer(1, 1, sr); s.connect(ctx.destination); s.start(0); A.unlocked = true; }
+    };
+    ['touchend', 'click', 'pointerup', 'keydown'].forEach(ev => window.addEventListener(ev, unlock, { passive: true }));
+    document.addEventListener('visibilitychange', () => { if (document.hidden) ctx.suspend(); else if (A.unlocked) ctx.resume(); });
+    A.setMuted(localStorage.getItem('hoofmaster.mute') === '1');
+  };
+
+  A.setMuted = function (m) {
+    A.muted = m; localStorage.setItem('hoofmaster.mute', m ? '1' : '0');
+    if (A.master) A.master.gain.setTargetAtTime(m ? 0 : 1, A.ctx.currentTime, 0.02);
+  };
+
+  A.play = function (name, opt) {
+    if (!A.ok || !A.buf[name]) return;
+    opt = opt || {};
+    const ctx = A.ctx, s = ctx.createBufferSource(), g = ctx.createGain();
+    s.buffer = A.buf[name];
+    s.playbackRate.value = opt.rate || 1;
+    g.gain.value = opt.vol != null ? opt.vol : 1;
+    s.connect(g); g.connect(opt.bus === 'amb' ? A.ambBus : A.seBus);
+    s.start(0);
+  };
+
+  A.loopStart = function (name) {
+    if (!A.ok || A.loops[name]) return;
+    const ctx = A.ctx, s = ctx.createBufferSource(), g = ctx.createGain();
+    s.buffer = A.buf[name]; s.loop = true; g.gain.value = 0;
+    s.connect(g); g.connect(A.seBus); s.start(0, Math.random() * 0.5);
+    A.loops[name] = { s, g };
+  };
+  A.loopSet = function (name, vol, rate) {
+    const l = A.loops[name]; if (!l) return;
+    const t = A.ctx.currentTime;
+    l.g.gain.setTargetAtTime(vol, t, 0.025);
+    if (rate) l.s.playbackRate.setTargetAtTime(rate, t, 0.03);
+  };
+  A.loopStop = function (name) {
+    const l = A.loops[name]; if (!l) return;
+    const t = A.ctx.currentTime;
+    l.g.gain.setTargetAtTime(0, t, 0.03);
+    l.s.stop(t + 0.2);
+    delete A.loops[name];
+  };
+  A.stopAllLoops = function () { Object.keys(A.loops).forEach(A.loopStop); };
+
+  function startBgmNode() {
+    const m = A.ctx.createBufferSource(); m.buffer = A.buf.bgm; m.loop = true; m.connect(A.bgmBus); m.start(0);
+    A.music.m = m;
+  }
+  A.startMusic = function () {
+    if (!A.ok || A.music) return;
+    const ctx = A.ctx;
+    const m = null;
+    const a = ctx.createBufferSource(); a.buffer = A.buf.ambient; a.loop = true; a.connect(A.ambBus); a.start(0);
+    A.music = { m, a };
+    if (A.buf.bgm) startBgmNode();
+    // 遠い馬の鼻息
+    const snortLoop = () => { if (!A.muted && ctx.state === 'running') A.play('snort', { vol: 0.12, rate: 0.85 + Math.random() * 0.2, bus: 'amb' }); A.snortT = setTimeout(snortLoop, 9000 + Math.random() * 14000); };
+    A.snortT = setTimeout(snortLoop, 6000);
+  };
+})(window.HM);

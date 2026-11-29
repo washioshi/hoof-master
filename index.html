@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>HOOF MASTER — 蹄削り職人</title>
+<meta name="description" content="汚れて伸びた蹄を、自分の手で正しい形へ。削る手触りと削り跡の気持ちよさを味わう蹄削りゲーム。">
+<meta name="theme-color" content="#16110d">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta property="og:type" content="website">
+<meta property="og:title" content="HOOF MASTER — 蹄削り職人">
+<meta property="og:description" content="伸びた蹄を削って、正しい形へ。Before/After が気持ちいい蹄削りゲーム。">
+<meta property="og:url" content="https://fumiya-lol.github.io/hoof-master/">
+<meta property="og:image" content="https://fumiya-lol.github.io/hoof-master/og.png?v=1">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://fumiya-lol.github.io/hoof-master/og.png?v=1">
+<link rel="icon" href="icon.svg?v=1" type="image/svg+xml">
+<link rel="stylesheet" href="css/style.css?v=1">
+</head>
+<body>
+<div id="app">
+  <canvas id="bg"></canvas>
+  <canvas id="under"></canvas>
+  <canvas id="gl"></canvas>
+  <canvas id="fx"></canvas>
+
+  <!-- 作業中HUD -->
+  <div id="hud" class="hidden">
+    <div class="row1">
+      <button id="btnMenu" aria-label="メニュー">≡</button>
+      <div id="horseInfo"><b id="hName"></b><span id="hSpecies"></span></div>
+      <div id="hearts"></div>
+      <div id="timer">0:00</div>
+    </div>
+    <div class="row2"><div id="legs"></div></div>
+    <div id="tasks"></div>
+    <div id="lobes" class="hidden"></div>
+  </div>
+  <div id="hint"></div>
+  <div id="toast"></div>
+  <div id="suggest"></div>
+  <button id="sideBtn" class="hidden">側面</button>
+  <button id="finishBtn" class="hidden">仕上げ完了</button>
+  <div id="toolbar" class="hidden"></div>
+  <div id="tutor"><div class="finger"></div><p>蹄の上を<b>ドラッグ</b>して削る</p><small>2本指＝回転・拡大</small></div>
+
+  <!-- タイトル -->
+  <section id="title" class="screen">
+    <div class="logo">
+      <h1>HOOF MASTER</h1>
+      <p class="sub">蹄削り職人</p>
+    </div>
+    <div class="menu">
+      <button id="btnStart" class="big">仕事を始める</button>
+      <button id="btnDaily"></button>
+      <div class="row"><button id="btnShop">道具・馬房</button><button id="btnZukan">図鑑</button></div>
+    </div>
+    <div class="status"><span>称号：<b id="tTitle"></b></span><span>🪙 <b id="tCoins">0</b></span><button id="btnSound" aria-label="音">🔊</button></div>
+    <p class="credit">素材はすべて手続き生成（CREDITS.md）</p>
+  </section>
+
+  <!-- 検分 -->
+  <section id="inspect" class="screen card-screen hidden">
+    <div class="card">
+      <p class="tag">検分</p>
+      <h2 id="inspTitle"></h2>
+      <p class="sp" id="inspSp"></p>
+      <ul id="inspFeat" class="feat"></ul>
+      <p class="desc" id="inspDesc"></p>
+      <p class="goal" id="inspGoal"></p>
+      <button id="inspGo" class="big">蹄を返して作業開始</button>
+    </div>
+  </section>
+
+  <!-- 蹄ごとの結果 -->
+  <section id="hoofDone" class="screen card-screen hidden">
+    <div class="card">
+      <h2 id="hdTitle"></h2>
+      <div id="hdBA" class="ba2"></div>
+      <div id="hdScore" class="score"></div>
+      <ul id="hdBreak" class="break"></ul>
+      <p id="hdMeta" class="meta"></p>
+      <button id="hdNext" class="big">次の蹄へ</button>
+    </div>
+  </section>
+
+  <!-- 馬の結果 -->
+  <section id="result" class="screen hidden scroll">
+    <div class="card wide">
+      <div class="rhead"><canvas id="portrait" width="200" height="160"></canvas><div><h2 id="rsName"></h2><p id="rsSp" class="sp"></p><div id="rsScore" class="score"></div></div></div>
+      <canvas id="baCanvas" width="400" height="480"></canvas>
+      <p class="small">スライダーを左右にドラッグして Before / After を比較</p>
+      <div id="rsThumbs" class="thumbs"></div>
+      <p id="rsMeta" class="meta"></p>
+      <button id="rsShare" class="big">結果をシェア</button>
+      <div class="row"><button id="rsNext">次の馬</button><button id="rsTitle">タイトルへ</button></div>
+    </div>
+  </section>
+
+  <!-- ショップ -->
+  <section id="shop" class="screen hidden scroll">
+    <div class="card wide">
+      <h2>道具・馬房</h2>
+      <p class="meta">🪙 <b id="shopCoins">0</b></p>
+      <ul id="shopList" class="list"></ul>
+      <button class="back">戻る</button>
+    </div>
+  </section>
+
+  <!-- 図鑑 -->
+  <section id="zukan" class="screen hidden scroll">
+    <div class="card wide">
+      <h2>図鑑</h2>
+      <p class="small">出会った馬は「指名」で練習できます</p>
+      <ul id="zukanList" class="list"></ul>
+      <button class="back">戻る</button>
+    </div>
+  </section>
+
+  <!-- 一時停止 -->
+  <section id="pause" class="screen card-screen hidden">
+    <div class="card">
+      <h2>一時停止</h2>
+      <button id="pResume" class="big">続ける</button>
+      <button id="pReset">視点リセット</button>
+      <button id="pQuit">タイトルへ戻る</button>
+      <p class="small">操作：ドラッグ＝削る／2本指＝回転・拡大／蹄の外をドラッグ＝回転<br>PC：ホイール＝拡大、右ドラッグ＝回転、1〜6＝道具、V＝側面</p>
+    </div>
+  </section>
+
+  <section id="confirm" class="screen card-screen hidden">
+    <div class="card">
+      <p id="cfMsg"></p>
+      <button id="cfYes" class="big">仕上げる</button>
+      <button id="cfNo">作業に戻る</button>
+    </div>
+  </section>
+</div>
+<script src="js/util.js?v=1"></script>
+<script src="js/species.js?v=1"></script>
+<script src="js/hoof.js?v=1"></script>
+<script src="js/render.js?v=1"></script>
+<script src="js/audio.js?v=1"></script>
+<script src="js/fx.js?v=1"></script>
+<script src="js/game.js?v=1"></script>
+</body>
+</html>
