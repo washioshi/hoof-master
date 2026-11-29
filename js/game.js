@@ -282,6 +282,7 @@
     e.preventDefault();
     if (S.screen !== 'work' || S.phase !== 'work' || S.sideView) return;
     try { e.target.setPointerCapture(e.pointerId); } catch (er) { /* noop */ }
+    S.lastPtrType = e.pointerType;
     S.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, type: e.pointerType, sx: e.clientX, sy: e.clientY });
     if (S.pointers.size >= 2) { if (S.mode === 'tool') endTool(true); startGesture(); return; }
     const p = S.pointers.get(e.pointerId);
@@ -987,7 +988,41 @@
     }
     c.restore();
   }
+  // タッチ時：指で隠れない位置（接点の上、上端付近なら横）に横長バーで出す
+  function drawNipBar(c, pt) {
+    const cfg = S.hoof.tools, ch = S.nip ? S.nip.charge : 0;
+    const bw = Math.min(230, cssW - 40), bh = 16;
+    let bx = HM.clamp(pt.x - bw / 2, 20, cssW - 20 - bw), by = pt.y - 110;
+    if (by < 130) { // 上に余裕が無い：指と反対側の横へ
+      by = HM.clamp(pt.y - bh / 2, 130, cssH - 160);
+      bx = pt.x > cssW / 2 ? Math.max(20, pt.x - 70 - bw) : Math.min(cssW - 20 - bw, pt.x + 70);
+    }
+    const X = (v) => bx + (v / 1.3) * bw;
+    c.save();
+    c.fillStyle = 'rgba(12,8,5,0.78)'; FX.roundRect(c, bx - 8, by - 22, bw + 16, bh + 34, 10); c.fill();
+    // 接点とバーをつなぐ細い線（どこを切るかが分かるように）
+    c.strokeStyle = 'rgba(255,240,210,0.45)'; c.lineWidth = 1.2; c.setLineDash([3, 3]);
+    c.beginPath(); c.moveTo(pt.x, pt.y); c.lineTo(HM.clamp(pt.x, bx, bx + bw), by < pt.y ? by + bh + 12 : by - 22); c.stroke(); c.setLineDash([]);
+    const seg = (a, b, col) => { c.fillStyle = col; c.fillRect(X(a), by, X(b) - X(a), bh); };
+    seg(0, 0.3, 'rgba(255,255,255,0.12)');
+    seg(0.3, cfg.nipLo, 'rgba(255,214,110,0.55)');
+    seg(cfg.nipLo, cfg.nipHi, 'rgba(120,240,120,0.95)');
+    seg(cfg.nipHi, 1.3, 'rgba(255,110,90,0.6)');
+    if (S.nip) {
+      const x = X(Math.min(1.3, ch));
+      const inGood = ch >= cfg.nipLo && ch <= cfg.nipHi;
+      c.fillStyle = '#fff'; c.fillRect(x - 2, by - 5, 4, bh + 10);
+      c.font = 'bold 13px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'alphabetic';
+      c.fillStyle = inGood ? '#a8ff9a' : ch > cfg.nipHi ? '#ff8a7a' : '#f2e6cf';
+      c.fillText(inGood ? '今！離す' : ch > cfg.nipHi ? '深すぎ' : ch < 0.3 ? '押し続ける' : 'まだ浅い', bx + bw / 2, by - 7);
+    } else {
+      c.font = '12px sans-serif'; c.textAlign = 'center'; c.fillStyle = 'rgba(242,230,207,0.85)';
+      c.fillText('外周を長押し→緑で離す', bx + bw / 2, by - 7);
+    }
+    c.restore();
+  }
   function drawNipGauge(c, pt) {
+    if (S.lastPtrType === 'touch') { drawNipBar(c, pt); return; }
     const cfg = S.hoof.tools, ch = S.nip ? S.nip.charge : 0;
     const r = 34, a0 = -Math.PI / 2;
     const arc = (from, to, col, w) => { c.strokeStyle = col; c.lineWidth = w; c.beginPath(); c.arc(pt.x, pt.y, r, a0 + from / 1.3 * TAU, a0 + to / 1.3 * TAU); c.stroke(); };
