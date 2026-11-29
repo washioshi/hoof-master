@@ -144,3 +144,4 @@ button.big { font-size: 18px; font-weight: 700; padding: 14px 18px; background: 
 .task b em { font-style: normal; color: var(--ink); font-weight: 700; margin-left: 2px; }
 #toolbar.care .tool { max-width: 120px; }
 .menu .big small { display: block; font-size: 11px; font-weight: 500; opacity: 0.85; }
+#timer:empty { display: none; }

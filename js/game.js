@@ -220,6 +220,7 @@
     S.before = R.snapshot(400, 480, 0);
     S.t = 0; S.redAcc = 0; S.hoofHurts = 0; S.lobeWork = [0, 0, 0]; S.suggested = {}; S.firstStroke = S.hoofIdx > 0 || S.save.horses > 0;
     S.nextPull = pullInterval(); S.pull = null; S.view.ox = S.view.oy = S.view.orot = 0;
+    $('timer').textContent = ''; // 時間は表示しない（のんびり遊べるように）
     S.stats = S.hoof.stats();
     S.tool = 'pick'; refreshToolbar();
     S.phase = 'inspectSide'; S.flip = 0; S.sideInfo0 = sideInfo();
@@ -1002,7 +1003,6 @@
   // 作業中の毎フレーム
   function careUpdate(dt) {
     const cl = S.clean;
-    $('timer').textContent = fmtTime((performance.now() - S.careT0) / 1000);
     // 長押し：一点を丁寧に（細部）
     const st = S.stroke;
     S.detailOn = false; if (!st) S.detailT = 0;
@@ -1164,7 +1164,6 @@
     if (S.care) careAlways(dt);
     if (S.phase === 'work' && S.screen === 'work') {
       S.t += dt;
-      $('timer').textContent = fmtTime((performance.now() - S.startTime) / 1000);
       S.hoof.update(dt);
       // ニッパーの顎
       if (S.nip) {
