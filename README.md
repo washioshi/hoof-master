@@ -54,5 +54,5 @@ git remote add origin https://github.com/<ユーザー名>/hoof-master.git
 git push -u origin main
 ```
 GitHub のリポジトリ設定 → Pages → Branch: `main` / `(root)` を選んで保存。
-`index.html` の `og:url` / `og:image` は `https://fumiya-lol.github.io/hoof-master/` を仮定しています。別の URL で公開する場合は書き換えてください。
+`index.html` の `og:url` / `og:image` は `https://washioshi.github.io/hoof-master/` を仮定しています。別の URL で公開する場合は書き換えてください。
 更新時は `index.html` 内の `?v=1` を `?v=2` … と上げるとキャッシュが確実に切り替わります。
