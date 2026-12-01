@@ -19,20 +19,23 @@ HOOF MASTER 進み具合（2026-12-02）
 [確認方法]
 PW=<playwright-core のある node_modules> node tests/e2e.mjs
 
-[許可待ち：実行していない]
-- push・GitHub Pages への公開（コミットはローカルのみ）
-- ファイル削除：_crazygames/（提出しないため不要になった）
-- ファイル削除：お手入れモード時代の設計資料（research/ux_design.md など、中身は旧仕様）
-- js/platform.js の CrazyGames 用コードの削除
+[許可を得て実行 2026-12-02]
+- _crazygames/ を削除（git 管理外なのでごみ箱へ移動。戻せる）
+- research/ux_design.md、game_design.md を削除（git 履歴から戻せる）
+- CrazyGames 用コードを削除、og.jpg を差し替え（旧画像は git 履歴にある）
+- 公開先は2か所
+  GitHub Pages：main へ push すると自動更新
+  Cloudflare Pages（hoof-master）：Git 連携なし。手動で wrangler pages deploy が必要
+
+[許可待ち]
+- なし
 
 [まだ弱い所]
 - 実機スマホ（iPhone / Android）の速度・音の遅れ・振動は未確認。
   速度検査は PC の GPU で、CPU だけ 4 倍遅くしたもの
 - 音は実測で音量と先頭の無音をそろえたが、人の耳での聞き比べはしていない
 - GPU を使わない描画では、画質を最低に落としても約9fps（極端に非力な端末は厳しい）
-- 共有サムネイル og.jpg は旧画面のまま（候補は evidence/og_candidate.jpg）
 - 通し検査の2〜4蹄目は、仕上げ操作を内部呼び出しで短縮している（1蹄目は全て実入力）
 
 [次]
 - 実機で遊んで手応えを調整（data/shoes.js の tune）
-- og.jpg を候補に差し替えるか決める（提供画像なので上書きは許可待ち）

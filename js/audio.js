@@ -345,7 +345,7 @@
     const ctx = A.ctx, sr = ctx.sampleRate;
     A.master = ctx.createGain();
     // 重なっても割れないよう、最後に遅延ゼロのソフトクリップを通す（コンプレッサーは先読みで遅れるため使わない）
-    A.clip = ctx.createWaveShaper(); A.clip.curve = A.clipCurve(); A.master.connect(A.clip); A.clip.connect(ctx.destination); if (Object.keys(A.force || {}).some((k) => A.force[k])) A.master.gain.value = 0;
+    A.clip = ctx.createWaveShaper(); A.clip.curve = A.clipCurve(); A.master.connect(A.clip); A.clip.connect(ctx.destination);
     A.seBus = ctx.createGain(); A.seBus.connect(A.master);
     A.bgmBus = ctx.createGain(); A.bgmBus.connect(A.master);
     A.ambBus = ctx.createGain(); A.ambBus.connect(A.master);
@@ -394,11 +394,7 @@
     A.vol[kind] = HM.clamp(v, 0, 1); A.applyVol();
     try { Platform.store.set('hoofmaster.vol', JSON.stringify(A.vol)); } catch (e) { /* 使えない環境 */ }
   };
-  // 外部からの強制ミュート（'sdk'＝CrazyGamesの設定、'ad'＝広告中）。ゲーム内のON/OFFより優先
-  A.force = {};
-  const silent = () => A.muted || Object.keys(A.force).some((k) => A.force[k]);
-  A.applyMute = function () { if (A.master) A.master.gain.setTargetAtTime(silent() ? 0 : 1, A.ctx.currentTime, 0.02); };
-  A.setForceMute = function (reason, on) { A.force[reason] = !!on; A.applyMute(); };
+  A.applyMute = function () { if (A.master) A.master.gain.setTargetAtTime(A.muted ? 0 : 1, A.ctx.currentTime, 0.02); };
   A.setMuted = function (m) {
     A.muted = m; try { Platform.store.set('hoofmaster.mute', m ? '1' : '0'); } catch (e) { /* 使えない環境 */ }
     A.applyMute();
@@ -449,7 +445,7 @@
     A.music = { m, a };
     if (A.buf.bgm) startBgmNode();
     // 遠い馬の鼻息
-    const snortLoop = () => { if (!A.muted && !(A.force.sdk || A.force.ad) && ctx.state === 'running') A.play('snort', { vol: 0.12, rate: 0.85 + Math.random() * 0.2, bus: 'amb' }); A.snortT = setTimeout(snortLoop, 9000 + Math.random() * 14000); };
+    const snortLoop = () => { if (!A.muted && ctx.state === 'running') A.play('snort', { vol: 0.12, rate: 0.85 + Math.random() * 0.2, bus: 'amb' }); A.snortT = setTimeout(snortLoop, 9000 + Math.random() * 14000); };
     A.snortT = setTimeout(snortLoop, 6000);
   };
 })(window.HM);

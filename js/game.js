@@ -112,7 +112,6 @@
   function show(id, on) { const el = $(id); if (el) el.classList.toggle('hidden', !on); }
   function setScreen(name) {
     S.screen = name;
-    Platform.gameplay(name === 'work'); // CrazyGames：作業中だけを「プレイ中」として通知
     ['title', 'result', 'shop', 'zukan', 'shelf', 'pause', 'inspect', 'hoofDone', 'confirm'].forEach(id => show(id, id === name));
     const work = name === 'work' || name === 'inspect' || name === 'hoofDone' || name === 'pause' || name === 'confirm';
     show('hud', work); show('toolbar', work && S.phase === 'work'); show('sideBtn', work && S.phase === 'work'); show('finishBtn', work && S.phase === 'work');
@@ -671,7 +670,6 @@
     const failed = S.results.some(r => r.failed);
     const total = failed ? Math.min(avg, 40) : avg;
     const rank = failed ? 'D' : rankOf(total);
-    if (rank === 'S') Platform.happytime();
     const coins = S.results.reduce((a, r) => a + r.coins, 0);
     sv.horses++;
     const z = sv.zukan[h.species.id]; z.best = Math.max(z.best || 0, total);
@@ -910,15 +908,8 @@
     $('pReset').onclick = () => { resetView(); setScreen('work'); };
     $('pQuit').onclick = () => { A.stopAllLoops(); HM.ShoeStage.end(); S.view.ox = S.view.oy = S.view.orot = 0; S.pull = null; S.phase = 'none'; setScreen('title'); };
     $('rsShare').onclick = share;
-    // 1頭終わった区切りでだけ広告（無い・ブロック・クールダウン中でもそのまま先へ進む）
-    let adBusy = false;
-    const afterHorse = (next) => {
-      if (adBusy) return; adBusy = true;
-      Platform.midgameAd(() => { adBusy = false; next(); }, { pause: (on) => A.setForceMute('ad', on) });
-    };
-    $('rsNext').onclick = () => afterHorse(() => startHorse({}));
-    $('rsTitle').onclick = () => afterHorse(() => setScreen('title'));
-    if (Platform.onCrazyGames) $('rsShare').style.display = 'none'; // 外部への共有は出さない
+    $('rsNext').onclick = () => startHorse({});
+    $('rsTitle').onclick = () => setScreen('title');
     $('suggest').onclick = () => { const t = $('suggest').dataset.tool; if (t) selectTool(t); };
     $('tutor').onclick = () => $('tutor').classList.remove('show');
     setupBA();
@@ -1243,8 +1234,6 @@
   function boot() {
     load();
     A.init();
-    A.setForceMute('sdk', Platform.sdkMuted); // CrazyGames のミュート設定に従う
-    Platform.onMuteSetting((m) => A.setForceMute('sdk', m));
     setupCanvases();
     HM.ShoeStage.init($('three'), { hint: setHint, float: floatText, vib, task: renderTasks, calm: () => !!S.save.calm, horse: () => S.horse });
     buildToolbar();
