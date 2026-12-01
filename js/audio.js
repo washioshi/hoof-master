@@ -237,6 +237,43 @@
       let ph = 0;
       for (let i = 0; i < n; i++) { const t = i / sr; ph += (140 - 50 * t) / sr; const v = Math.sin(ph * 2 * Math.PI) * Math.exp(-t / 0.06) + lp.p(noise()) * Math.exp(-t / 0.02) * 0.8; L[i] = v; R[i] = v; }
     }),
+    // ---- 蹄鉄外し ----
+    kan: (sr) => makeData(sr, 0.75, (L, R, n) => { // クリンチを起こす「カン」：鋼の固有振動＋打撃
+      const bp = new Biquad('bp', 4200, 0.9, sr), M = [[1180, 0.5, 0.16], [2310, 0.9, 0.11], [3470, 0.7, 0.085], [5230, 0.5, 0.05], [7410, 0.28, 0.03], [412, 0.5, 0.045]];
+      for (let i = 0; i < n; i++) { const t = i / sr; let v = bp.p(noise()) * Math.exp(-t / 0.005) * 1.6; for (const [f, a, d] of M) v += Math.sin(t * 2 * Math.PI * f) * a * Math.exp(-t / d); const w = Math.sin(t * 2 * Math.PI * 2322) * 0.3 * Math.exp(-t / 0.12); v *= Math.min(1, t / 0.0006); L[i] = v + w; R[i] = v - w; }
+    }),
+    ki: (sr) => makeData(sr, 0.2, (L, R, n) => { // 「キッ」：刃がこじる短い擦過
+      let ph = 0; const bp = new Biquad('bp', 3600, 3, sr);
+      for (let i = 0; i < n; i++) { const t = i / sr; ph += (2100 + 1500 * Math.min(1, t / 0.07)) / sr; const e = Math.min(1, t / 0.004) * Math.exp(-t / 0.045); const s = ((ph % 1) * 2 - 1); const v = (bp.p(s + noise() * 0.6) * 1.2 + Math.sin(ph * 2 * Math.PI) * 0.25) * e; L[i] = v; R[i] = v * 0.94; }
+    }),
+    giri: (sr) => makeData(sr, 0.34, (L, R, n) => { // 「ギリッ」：釘が緩むスティックスリップ
+      const b1 = new Biquad('bp', 1250, 7, sr), b2 = new Biquad('bp', 2650, 8, sr), b3 = new Biquad('bp', 480, 3, sr); let next = 0, im = 0;
+      for (let i = 0; i < n; i++) { const t = i / sr, u = t / 0.3; if (t >= next) { im = 1 + rnd() * 0.5; next = t + (0.0048 + 0.011 * u * u) * (0.75 + rnd() * 0.5); } const x = im + noise() * 0.1; im *= 0.4; const e = Math.min(1, t / 0.01) * Math.max(0, 1 - u * 0.85) * (u < 1.1 ? 1 : 0); const v = (b1.p(x) * 1.5 + b2.p(x) + b3.p(x) * 0.9) * e; L[i] = v; R[i] = v * 0.96; }
+    }),
+    creak: (sr) => loopFade(makeData(sr, 2.4, (L, R, n) => { // 「キィ…」：めくれる金属の軋み（力で音程と音量が変わる）
+      const bs = [[640, 14], [1270, 18], [1985, 20], [3120, 18]].map(([f, q]) => new Biquad('bp', f, q, sr)), lp = new Biquad('lp', 260, 0.8, sr); let ph = 0, am = 0.5, fr = 0;
+      for (let i = 0; i < n; i++) { const t = i / sr; fr += (noise() - fr) * 0.0006; am += ((rnd() < 0.0012 ? rnd() : am) - am) * 0.2; const f = 118 + 26 * Math.sin(t * 2.618) + fr * 900; ph += f / sr; const imp = (ph % 1) < f / sr ? 1 : 0; const x = imp * 3 + noise() * 0.05; const y = bs[0].p(x) * 1.1 + bs[1].p(x) * 1.2 + bs[2].p(x) * 0.9 + bs[3].p(x) * 0.45 + lp.p(noise()) * 0.3; const v = y * (0.45 + 0.55 * am); L[i] = v; R[i] = v * (0.9 + 0.1 * Math.sin(t * 5)); }
+    }), sr, 0.2),
+    peri: (sr) => makeData(sr, 0.62, (L, R, n) => { // 「ペリッ」：角質から剥がれる。細かい裂け音が加速して弾ける
+      const b1 = new Biquad('bp', 1900, 1.1, sr), b2 = new Biquad('bp', 4600, 1.4, sr), b3 = new Biquad('bp', 900, 1.6, sr); let next = 0, im = 0;
+      for (let i = 0; i < n; i++) { const t = i / sr; const pre = t < 0.1; if (t >= next && t < 0.26) { im = pre ? 0.45 + t * 5 : 1.1 * Math.exp(-(t - 0.1) / 0.07); next = t + (pre ? 0.017 * (1 - t / 0.11) + 0.0009 : 0.002 + rnd() * 0.009); } const x = im * noise() * 2.4; im *= 0.965; const snap = t >= 0.1 && t < 0.107 ? noise() * (1 - (t - 0.1) / 0.007) * 2.2 : 0; const body = t >= 0.1 ? Math.sin((t - 0.1) * 2 * Math.PI * (310 - 420 * (t - 0.1))) * Math.exp(-(t - 0.1) / 0.035) * 0.8 : 0; const v = b1.p(x + snap) * 1.2 + b2.p(x + snap) * 0.9 + b3.p(x) * 0.7 + snap * 0.5 + body; L[i] = v; R[i] = v * 0.93 + b2.p(x) * 0.05; }
+    }),
+    goto: (sr) => makeData(sr, 0.5, (L, R, n) => { // 低い「ゴトッ」
+      const lp = new Biquad('lp', 420, 0.9, sr); let ph = 0, p2 = 0;
+      for (let i = 0; i < n; i++) { const t = i / sr; ph += (58 + 70 * Math.exp(-t / 0.028)) / sr; const t2 = t - 0.085; let v = Math.sin(ph * 2 * Math.PI) * Math.exp(-t / 0.11) + lp.p(noise()) * Math.exp(-t / 0.03) * 1.3; if (t2 > 0) { p2 += (88 + 40 * Math.exp(-t2 / 0.02)) / sr; v += Math.sin(p2 * 2 * Math.PI) * Math.exp(-t2 / 0.06) * 0.55; } L[i] = v; R[i] = v; }
+    }),
+    chin: (sr) => makeData(sr, 0.9, (L, R, n) => { // 釘が抜ける小さな「チン」
+      const M = [[3180, 1, 0.22], [5040, 0.55, 0.14], [8320, 0.3, 0.07], [6110, 0.22, 0.1]];
+      for (let i = 0; i < n; i++) { const t = i / sr; let v = t < 0.0025 ? noise() * 0.5 : 0; for (const [f, a, d] of M) v += Math.sin(t * 2 * Math.PI * f) * a * Math.exp(-t / d); const w = Math.sin(t * 2 * Math.PI * 3194) * 0.35 * Math.exp(-t / 0.2); v *= Math.min(1, t / 0.0005); L[i] = v + w; R[i] = v - w; }
+    }),
+    za: (sr) => makeData(sr, 0.75, (L, R, n) => { // 土が崩れる「ザッ」
+      const bp = new Biquad('bp', 2100, 0.8, sr), lp = new Biquad('lp', 700, 0.7, sr);
+      for (let i = 0; i < n; i++) { const t = i / sr; const e = Math.min(1, t / 0.012) * (0.75 * Math.exp(-t / 0.09) + 0.25 * Math.exp(-t / 0.28)), g = rnd() < 0.05 ? 1.8 : 0.5; const v = (bp.p(noise() * g) + lp.p(noise()) * 0.6) * e; L[i] = v; R[i] = v * (0.85 + 0.15 * Math.sin(t * 40)); }
+    }),
+    karan: (sr) => makeData(sr, 1.3, (L, R, n) => { // 蹄鉄が地面で跳ねる「カラン」
+      const bp = new Biquad('bp', 1500, 0.8, sr), M = [[742, 0.9, 0.2], [1496, 1, 0.3], [2384, 0.75, 0.24], [3722, 0.5, 0.16], [5210, 0.28, 0.09], [236, 0.6, 0.05]];
+      for (let i = 0; i < n; i++) { const t = i / sr; let v = bp.p(noise()) * Math.exp(-t / 0.012) * 1.1, w = 0; for (const [f, a, d] of M) { v += Math.sin(t * 2 * Math.PI * f) * a * Math.exp(-t / d); w += Math.sin(t * 2 * Math.PI * f * 1.0055) * a * 0.4 * Math.exp(-t / d); } const e = Math.min(1, t / 0.0008); L[i] = (v + w) * e; R[i] = (v - w * 0.6) * e; }
+    }),
     ambient: (sr) => loopFade(makeData(sr, 9, (L, R, n) => {
       const lp = new Biquad('lp', 260, 0.7, sr), lp2 = new Biquad('lp', 1200, 0.7, sr);
       let br = 0, br2 = 0;
@@ -296,7 +333,7 @@
     });
   }
   // 基準：持続SE -27dBFS、瞬間的なSE（ピークが立つ）-31dBFS、BGM は SE 比 -6dB、環境音はさらに控えめ
-  const TARGET = { bgm: -33, ambient: -40, rasp: -29, pick: -29, scrape: -33, brushL: -31, pop: -31, tick: -34, crack1: -29, crack2: -29, crack3: -29, squelch1: -30, squelch2: -30, rustle: -31, snap: -32, thunk: -29, hoofKnock: -29, nip: -31, clang: -32, crumble: -30, warn: -30, chime: -30, ding: -31, sparkle: -31, growl: -29, snort: -28 };
+  const TARGET = { bgm: -33, ambient: -40, rasp: -29, pick: -29, scrape: -33, brushL: -31, pop: -31, tick: -34, crack1: -29, crack2: -29, crack3: -29, squelch1: -30, squelch2: -30, rustle: -31, snap: -32, thunk: -29, kan: -29, ki: -32, giri: -29, creak: -31, peri: -24, goto: -24, chin: -30, za: -29, karan: -29, hoofKnock: -29, nip: -31, clang: -32, crumble: -30, warn: -30, chime: -30, ding: -31, sparkle: -31, growl: -29, snort: -28 };
   const SE_DEFAULT = -27;
 
   A.init = function () {
@@ -370,7 +407,7 @@
     s.playbackRate.value = opt.rate || 1;
     g.gain.value = opt.vol != null ? opt.vol : 1;
     s.connect(g); g.connect(opt.bus === 'amb' ? A.ambBus : A.seBus);
-    s.start(0);
+    s.start(opt.delay ? ctx.currentTime + opt.delay : 0);
   };
 
   A.loopStart = function (name) {
