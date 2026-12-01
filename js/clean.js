@@ -1,5 +1,5 @@
 'use strict';
-/* お手入れモード：汚れのモデル（乾いた泥の塊・溝の詰まり・湿った泥・砂の膜・小石・藁）と
+/* 汚れ落としの工程：汚れのモデル（乾いた泥の塊・溝の詰まり・湿った泥・砂の膜・小石・藁）と
    蹄ピック／蹄ブラシの処理。蹄そのものは削らない。 */
 (function (HM) {
   const R = HM.R, TAU = Math.PI * 2;
@@ -14,7 +14,8 @@
   HM.CLEAN_ORDER = ['bigMud', 'fineMud', 'stones', 'wetMud', 'dryCrust'];
 
   class Clean {
-    constructor(hoof, patternId, seed) {
+    constructor(hoof, patternId, seed, opt) {
+      this.pow = (opt && opt.power) || 1; this.light = (opt && opt.light) || 1;
       this.h = hoof; this.K = hoof.K; this.pid = patternId; this.P = HM.CLEAN_PATTERNS[patternId];
       const N = hoof.N;
       this.edge = new Float32Array(N); this.speck = new Uint8Array(N);
@@ -80,8 +81,8 @@
         c.r = Math.sqrt(c.n / Math.PI); c.th = c.mass / Math.max(1, c.n);
         if (c.n < 18 * K * K) { for (const i of c.cells) { this.clump[i] = -1; h.tint[i] = T.SAND; this.edge[i] *= 0.3; } c.broken = true; c.tiny = true; }
       }
-      this.placeStones(P.stones);
-      this.placeStraw(P.straw);
+      this.placeStones(Math.ceil(P.stones * this.light));
+      this.placeStraw(Math.ceil(P.straw * this.light));
       // 初期量
       let m = 0, a = 0;
       for (let i = 0; i < h.N; i++) { if (h.cov[i] > 0.3 && h.reg[i] !== R.BULB && h.reg[i] !== R.WALL) a++; m += h.dirt[i]; h.dirt0[i] = h.dirt[i]; }
@@ -143,7 +144,7 @@
       const seg = segC / K, dx = (x1 - x0) / segC, dy = (y1 - y0) / segC;
       this.stoneContact(x0, y0, x1, y1, dx, dy, seg, e);
       this.strawContact(x1, y1, dx, dy, segC, e, st);
-      const r = 5 * K;
+      const r = 5 * K * Math.sqrt(this.pow);
       const d0 = h.digits[0];
       const touchedClumps = new Map();
       let packAcc = 0, wetAcc = 0;
@@ -164,13 +165,13 @@
           let gx = ap.x - x, gy = ap.y - y; const gl = Math.hypot(gx, gy) || 1; gx /= gl; gy /= gl;
           const dot = dx * gx + dy * gy;
           const align = 0.3 + 0.7 * Math.abs(dot) + (dot > 0.3 ? 0.25 : 0);
-          rm = Math.min(h.dirt[i], (0.0075 * seg + 0.0015) * w * align);
+          rm = Math.min(h.dirt[i], (0.0075 * seg + 0.0015) * w * align * this.pow);
           packAcc += rm;
         } else if (tn === T.WET) {
-          rm = Math.min(h.dirt[i], (0.0085 * seg + 0.001) * w);
+          rm = Math.min(h.dirt[i], (0.0085 * seg + 0.001) * w * this.pow);
           wetAcc += rm;
         } else if (tn === T.DRY) {
-          rm = Math.min(h.dirt[i], (0.005 * seg) * w);
+          rm = Math.min(h.dirt[i], (0.005 * seg) * w * this.pow);
           e.crumbs += rm > 0.002 ? 1 : 0;
         } else { // 砂・膜：ピックではほとんど取れない
           rm = Math.min(h.dirt[i], 0.0007 * seg * w);
@@ -182,7 +183,7 @@
       touchedClumps.forEach((wsum, id) => {
         const c = this.clumps[id];
         const edgeBonus = Math.hypot(x1 - c.cx, y1 - c.cy) > c.r * 0.55 ? 1.5 : 1; // 縁からこじると剥がれやすい
-        c.force += seg * K / Math.max(4 * K, c.r * 1.7) * edgeBonus * Math.min(1, wsum / (8 * K));
+        c.force += seg * K / Math.max(4 * K, c.r * 1.7) * edgeBonus * this.pow * Math.min(1, wsum / (8 * K));
         c.shake = 1;
         if (c.force >= 1) this.breakClump(c, e, dx, dy);
       });
@@ -278,9 +279,9 @@
       const segC = Math.hypot(x1 - x0, y1 - y0); if (segC < 0.01) return e;
       const seg = segC / K;
       const ang = Math.round((Math.atan2(y1 - y0, x1 - x0) / TAU) * 256) & 255;
-      this.capsuleCells(x0, y0, x1, y1, 17 * K, (i, q) => {
+      this.capsuleCells(x0, y0, x1, y1, 19 * K, (i, q) => {
         if (this.block[i]) return;
-        const w = 1 - q * q, d = h.dirt[i], tn = h.tint[i];
+        const w = (1 - q * q) * this.pow, d = h.dirt[i], tn = h.tint[i];
         e.cells++;
         if (d <= 0.0006) return;
         let rm = 0;

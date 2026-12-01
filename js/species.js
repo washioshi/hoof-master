@@ -79,6 +79,8 @@
   });
   const LEG = window.LANG !== 'ja' ? ['Front left', 'Front right', 'Hind left', 'Hind right'] : ['左前', '右前', '左後', '右後'];
 
+  HM.LEGS = LEG;
+
   // 馬房レベルに応じた出現テーブル
   HM.pickSpecies = function (rnd, barnLv, daily) {
     if (daily) {

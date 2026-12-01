@@ -5,11 +5,11 @@
  *  - 言語を決めてから（英語 / 日本語）、ゲーム本体のスクリプトを順に読み込む。
  * ========================================================= */
 (function () {
-  const VERSION = '3';
+  const VERSION = '4';
   const SDK_URL = 'https://sdk.crazygames.com/crazygames-sdk-v3.js';
   const GAME_SCRIPTS = [
-    'js/util.js', 'js/species.js', 'js/hoof.js', 'js/clean.js', 'js/render.js',
-    'js/audio.js', 'js/fx.js', 'js/game.js',
+    'js/util.js', 'data/shoes.js', 'js/species.js', 'js/hoof.js', 'js/clean.js', 'js/render.js',
+    'js/audio.js', 'js/fx.js', 'vendor/three.iife.min.js', 'js/shoe.js', 'js/shoe3d.js', 'js/shoestage.js', 'js/game.js',
   ];
   const SAVE_KEYS = ['hoofmaster.v1', 'hoofmaster.vol', 'hoofmaster.mute'];
   const params = new URLSearchParams(location.search);
@@ -34,7 +34,8 @@
 
   /* ---------- SDK ---------- */
   async function initSdk() {
-    if (location.protocol === 'file:' || params.has('nosdk')) return;
+    // CrazyGames には提出しない方針。外部 SDK は明示した時だけ読む（通常は外部通信なしで起動する）
+    if (location.protocol === 'file:' || !params.has('crazygames')) return;
     try {
       await loadScript(SDK_URL, 6000);
       const S = window.CrazyGames && window.CrazyGames.SDK;
@@ -142,9 +143,8 @@
     }
     window.LANG = pickLang();
     applyHtmlLang(window.LANG);
-    for (const src of GAME_SCRIPTS) {
-      try { await loadScript(src + '?v=' + VERSION); } catch (e) { console.error(e); }
-    }
+    // async=false で順番どおりに実行される。ダウンロードは並行
+    await Promise.all(GAME_SCRIPTS.map((src) => loadScript(src + '?v=' + VERSION).catch((e) => console.error(e))));
     if (sdk) safe(() => sdk.game.loadingStop());
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();

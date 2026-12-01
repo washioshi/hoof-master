@@ -700,7 +700,7 @@
           const mg = this.margin(reg), p = dp / mg;
           const t1k = HM.smooth(0.25, 1.0, p) * 0.55;
           r += (226 - r) * t1k; g += (172 - g) * t1k; b += (156 - b) * t1k;
-          if (this.red[i]) { r += (206 - r) * 0.6; g += (96 - g) * 0.6; b += (86 - b) * 0.6; }
+          if (this.red[i]) { r += (226 - r) * 0.5; g += (160 - g) * 0.5; b += (140 - b) * 0.5; }
         }
         // 粉
         const pw = this.powder[i];

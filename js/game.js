@@ -5,17 +5,13 @@
   const A = HM.audio, FX = HM.FX;
   const TAU = Math.PI * 2;
   const TOOLS = [
-    { id: 'pick', name: L('ピック', "Pick"), task: 'clean', hint: L('溝の泥をドラッグで掻き出そう', "Drag to dig the mud out of the grooves") },
+    { id: 'pick', name: L('ピック', "Pick"), task: 'clean', hint: L('溝を踵→つま先へなぞって掻き出す', "Trace the grooves from heel to toe") },
+    { id: 'brush', name: L('ブラシ', "Brush"), task: 'clean', hint: L('残った粉や膜をブラシで払う', "Brush away leftover dust and film") },
     { id: 'knife', name: L('ナイフ', "Knife"), task: 'sole', hint: L('白い古い層を削ぐ（V字の蛙は避ける）', "Shave the old white layer (avoid the V-shaped frog)") },
     { id: 'nipper', name: L('ニッパー', "Nippers"), task: 'wallTask', hint: L('外周を長押し→緑で離して切る', "Hold on the rim, release on green to cut") },
     { id: 'rasp', name: L('ラスプ', "Rasp"), task: 'rasp', hint: L('外周を往復して平らに', "Rub back and forth along the rim to level it") },
     { id: 'oil', name: L('オイル', "Oil"), task: 'oil', hint: L('塗って艶を出す', "Rub it in for a shine") },
     { id: 'water', name: L('水', "Water"), task: null, hint: L('熱い所を冷やす（すぐ再加熱）', "Cools hot spots (they reheat fast)") },
-  ];
-  // お手入れモードの道具（日常の清掃だけ。削る道具は使わない）
-  const CARE_TOOLS = [
-    { id: 'cpick', icon: 'pick', name: L('ピック', "Pick"), hint: L('溝を踵→つま先へなぞって掻き出す', "Trace the grooves from heel to toe") },
-    { id: 'brush', icon: 'brush', name: L('ブラシ', "Brush"), hint: L('残った粉や膜をブラシで払う', "Brush away leftover dust and film") },
   ];
   const TASKS = [
     { key: 'clean', name: L('掃除', "Clean"), th: 0.85 },
@@ -31,7 +27,7 @@
     barn: { name: L('馬房の拡張', "Expand the Stable"), desc: L('新しい客（ばんえい馬→ユニコーン→魔獣）が来る', "New customers arrive (draft horses, unicorns, then monsters)"), cost: [200, 600, 1400] },
   };
   const SAVE_KEY = 'hoofmaster.v1';
-  const DEF_SAVE = { coins: 0, up: { knife: 0, rasp: 0, nipper: 0, barn: 0 }, zukan: {}, titles: [], combo: 0, bestCombo: 0, horses: 0, daily: '', best: 0 };
+  const DEF_SAVE = { coins: 0, up: { knife: 0, rasp: 0, nipper: 0, barn: 0 }, zukan: {}, titles: [], combo: 0, bestCombo: 0, horses: 0, daily: '', best: 0, shoes: [], calm: false };
 
   const S = HM.state = {
     screen: 'title', save: null, horse: null, hoofIdx: 0, hoof: null, results: [],
@@ -46,6 +42,7 @@
   function load() {
     try { S.save = Object.assign({}, DEF_SAVE, JSON.parse(Platform.store.get(SAVE_KEY) || '{}')); } catch (e) { S.save = Object.assign({}, DEF_SAVE); }
     S.save.up = Object.assign({}, DEF_SAVE.up, S.save.up || {});
+    if (!Array.isArray(S.save.shoes)) S.save.shoes = []; // 旧データ（careDone など廃止した項目）は残したまま読まない
   }
   function persist() { Platform.store.set(SAVE_KEY, JSON.stringify(S.save)); }
   function toolsCfg() {
@@ -76,16 +73,19 @@
     }
     R.resize(cssW, cssH, dpr * q);
     if (S.bgKey !== bgKey) { S.bgKey = bgKey; bgc.setTransform(dpr, 0, 0, dpr, 0, 0); FX.drawBarn(bgc, cssW, cssH); }
+    if (HM.ShoeStage) HM.ShoeStage.resize();
     layout();
   }
+  const landscape = () => cssW > cssH && cssH <= 560; // スマホ横持ち：左に情報、右に道具
   function layout() {
-    const top = 116, bottom = 124;
-    const aw = cssW - 20, ah = cssH - top - bottom;
+    const land = landscape();
+    const top = land ? 12 : 116, bottom = land ? 12 : 124, left = land ? 190 : 10, right = land ? 96 : 10;
+    const aw = cssW - left - right, ah = cssH - top - bottom;
     const h = S.hoof, b = h && h.bbox;
     const bw = b ? (b.x1 - b.x0 + 1) * 1.08 : 320, bh = b ? (b.y1 - b.y0 + 1) * 1.05 : 384;
     S.fit = HM.clamp(Math.min(aw / bw, ah / bh), 0.4, 3.2);
     const bcx = b ? (b.x0 + b.x1) / 2 - h.W / 2 : 0, bcy = b ? (b.y0 + b.y1) / 2 - h.H / 2 : 0;
-    S.home = { cx: cssW / 2 - bcx * S.fit, cy: top + ah / 2 - bcy * S.fit };
+    S.home = { cx: left + aw / 2 - bcx * S.fit, cy: top + ah / 2 - bcy * S.fit };
     if (S.zoom === 1 || !S.view.cx) { S.view.cx = S.home.cx; S.view.cy = S.home.cy; }
     S.view.scale = S.fit * S.zoom;
   }
@@ -113,7 +113,7 @@
   function setScreen(name) {
     S.screen = name;
     Platform.gameplay(name === 'work'); // CrazyGames：作業中だけを「プレイ中」として通知
-    ['title', 'result', 'shop', 'zukan', 'pause', 'inspect', 'hoofDone', 'confirm'].forEach(id => show(id, id === name));
+    ['title', 'result', 'shop', 'zukan', 'shelf', 'pause', 'inspect', 'hoofDone', 'confirm'].forEach(id => show(id, id === name));
     const work = name === 'work' || name === 'inspect' || name === 'hoofDone' || name === 'pause' || name === 'confirm';
     show('hud', work); show('toolbar', work && S.phase === 'work'); show('sideBtn', work && S.phase === 'work'); show('finishBtn', work && S.phase === 'work');
     if (name === 'title') renderTitle();
@@ -123,9 +123,9 @@
     const el = $('toast'); el.textContent = msg; el.className = 'show ' + (kind || '');
     clearTimeout(toastT); toastT = setTimeout(() => { el.className = ''; }, dur || 1400);
   }
-  function floatText(x, y, msg, col) {
+  function floatText(x, y, msg, col, cls) {
     const app = $('app'), old = app.querySelectorAll('.float'); if (old.length >= 4) old[0].remove();
-    const el = document.createElement('div'); el.className = 'float'; el.textContent = msg; el.style.left = x + 'px'; el.style.top = y + 'px';
+    const el = document.createElement('div'); el.className = 'float ' + (cls || ''); el.textContent = msg; el.style.left = x + 'px'; el.style.top = y + 'px';
     if (col) el.style.color = col;
     $('app').appendChild(el); setTimeout(() => el.remove(), 1100);
   }
@@ -134,10 +134,9 @@
     try { navigator.vibrate(p); } catch (e) { /* 非対応 */ }
   }
 
-  function curTools() { return S.care ? CARE_TOOLS : TOOLS; }
+  function curTools() { return TOOLS; }
   function buildToolbar() {
     const tb = $('toolbar'); tb.innerHTML = '';
-    tb.classList.toggle('care', !!S.care);
     curTools().forEach((t, k) => {
       const b = document.createElement('button'); b.className = 'tool'; b.id = 'tool-' + t.id; b.dataset.tool = t.id;
       b.appendChild(FX.toolIcon(t.icon || t.id, 44));
@@ -174,16 +173,15 @@
     const h = S.horse;
     $('hName').textContent = h.name;
     $('hSpecies').textContent = h.species.name + (h.daily ? L('・デイリー', " · Daily") : '');
-    $('hearts').innerHTML = S.care ? '' : '<span class="on">♥</span>'.repeat(Math.max(0, S.hearts)) + '<span class="off">♥</span>'.repeat(Math.max(0, 3 - S.hearts));
-    if (S.care) $('hSpecies').textContent = h.species.name + L('・お手入れ', " · Cleaning");
-    $('legs').innerHTML = h.hooves.map((hv, k) => `<span class="${k < S.hoofIdx ? 'done' : k === S.hoofIdx ? 'cur' : ''}">${hv.leg}</span>`).join('');
+    $('hearts').innerHTML = '<span class="on">♥</span>'.repeat(Math.max(0, S.hearts)) + '<span class="off">♥</span>'.repeat(Math.max(0, 3 - S.hearts));
+    $('legs').innerHTML = h.hooves.map((hv, k) => `<span class="${k < S.hoofIdx ? 'done' : k === S.hoofIdx ? 'cur' : ''}">${L(hv.leg, ["FL", "FR", "HL", "HR"][k])}</span>`).join('');
     const lob = $('lobes');
-    lob.classList.toggle('hidden', !(S.hoof && S.hoof.sp.lobes));
+    lob.classList.toggle('hidden', !(S.hoof && S.hoof.sp.lobes) || S.phase === 'shoe');
   }
   function renderTasks() {
-    if (S.care) { renderCareTasks(); return; }
     const st = S.stats; if (!st) return;
-    $('tasks').innerHTML = TASKS.map(t => {
+    const shoeTask = S.shoe ? `<div class="task ${S.shoeRes ? 'ok' : ''}"><b>${L('蹄鉄', 'Shoe')}</b><i><u style="width:${S.shoeRes ? 100 : S.phase === 'shoe' && HM.ShoeStage.logic ? HM.ShoeStage.logic.idx / S.shoe.nails * 50 : 0}%"></u></i></div>` : '';
+    $('tasks').innerHTML = shoeTask + TASKS.map(t => {
       const v = HM.clamp(st[t.key], 0, 1);
       return `<div class="task ${v >= t.th ? 'ok' : ''}"><b>${t.name}</b><i><u style="width:${(v * 100).toFixed(0)}%"></u></i></div>`;
     }).join('');
@@ -202,8 +200,10 @@
     let seed, spId;
     if (opts.daily) { seed = HM.hashStr('daily-' + HM.todayStr()); spId = HM.pickSpecies(HM.rng(seed), sv.up.barn, true); }
     else { seed = (opts.seed != null ? opts.seed : (Date.now() ^ (Math.random() * 1e9)) >>> 0); spId = opts.species || HM.pickSpecies(HM.rng(seed + 1), sv.up.barn, false); }
-    S.care = false; S.clean = null;
+    S.clean = null;
     S.horse = HM.makeHorse(seed, spId, { daily: opts.daily });
+    S.shoes = HM.makeShoes(S.horse, sv.shoes.length === 0);
+    S.rnd = HM.rng((seed ^ 0xa11) >>> 0); // 進行に関わる乱数はすべてシード付き
     S.hoofIdx = 0; S.results = []; S.hearts = 3; S.hurts = 0;
     const z = sv.zukan[spId] || { seen: 0, best: 0 };
     z.seen++; sv.zukan[spId] = z; persist();
@@ -211,14 +211,26 @@
     startHoof();
   }
 
+  // 蹄の生成は重いので、先に「準備中」を描いてから作る（固まって見えないように）
   function startHoof() {
-    if (S.care) { startCareHoof(); return; }
+    S.phase = 'none'; show('loading', true);
+    clearTimeout(S.loadT); S.loadT = setTimeout(() => { try { startHoofNow(); } catch (e) { reportError(e); setScreen('title'); } show('loading', false); }, 50);
+  }
+  function startHoofNow() {
     const spec = S.horse.hooves[S.hoofIdx];
     S.hoof = new HM.Hoof(spec, toolsCfg());
+    const cr = HM.rng((spec.seed ^ 0xc1ea) >>> 0);
+    S.clean = new HM.Clean(S.hoof, cr.pick(HM.CLEAN_ORDER), spec.seed + 99, { power: 2.3, light: 0.5 });
+    S.hoof.init.dirt0 = S.clean.mass0;
+    S.shoe = S.shoes[S.hoofIdx]; S.shoeRes = null;
+    if (S.shoe && !HM.ShoeStage.available()) S.shoe = null; // 3D が使えない端末では蹄鉄なしとして進める
+    if (S.shoe) { HM.shoePrint(S.hoof, S.shoe); let d = 0; for (let i = 0; i < S.hoof.N; i++) d += S.hoof.dirt[i]; S.hoof.init.dirt0 = S.clean.mass0 = d; }
+    S.hoof.shadeRect(0, 0, S.hoof.W - 1, S.hoof.H - 1);
     R.setHoof(S.hoof);
     leg = FX.makeLeg(S.hoof, S.horse.coat);
     layout(); resetView();
-    S.before = R.snapshot(400, 480, 0);
+    S.before = S.shoe ? HM.ShoeStage.prepare(S.hoof, S.shoe, S.horse.coat) : R.snapshot(400, 480, 0);
+    S.hoof.dirty = { x0: 0, y0: 0, x1: S.hoof.W - 1, y1: S.hoof.H - 1 };
     S.t = 0; S.redAcc = 0; S.hoofHurts = 0; S.lobeWork = [0, 0, 0]; S.suggested = {}; S.firstStroke = S.hoofIdx > 0 || S.save.horses > 0;
     S.nextPull = pullInterval(); S.pull = null; S.view.ox = S.view.oy = S.view.orot = 0;
     $('timer').textContent = ''; // 時間は表示しない（のんびり遊べるように）
@@ -228,7 +240,7 @@
     renderHUD(); renderTasks();
     showInspect();
   }
-  function pullInterval() { const t = S.horse.temper; return (7 + Math.random() * 10) / (0.3 + t); }
+  function pullInterval() { const t = S.horse.temper; return (9 + S.rnd() * 12) / (0.3 + t); }
 
   function showInspect() {
     const hv = S.hoof.spec, sp = S.hoof.sp, st = S.hoof.stats();
@@ -239,16 +251,20 @@
     if (hv.cracks) feats.push([L('ひび', "Cracks"), L(hv.cracks + '本', String(hv.cracks))]);
     if (hv.thrush) feats.push([L('蛙', "Frog"), L('腐り気味（黒い汚れ）', "Thrush (black gunk)")]);
     if (hv.bars > 0.5) feats.push([L('バー', "Bars"), L('伸びて被さる', "Overgrown, folding over")]);
+    feats.unshift(S.shoe ? [L('蹄鉄', 'Shoe'), HM.SHOE_DATA.types[S.shoe.type].name + L('・釘' + S.shoe.nails + '本', ', ' + S.shoe.nails + ' nails')] : [L('蹄鉄', 'Shoe'), L('なし（裸足）', 'None (barefoot)')]);
+    if (S.shoe) { feats.splice(1, 0, [L('外れにくさ', 'Grip'), HM.stars(S.shoe.hold)], [L('欠けやすさ', 'Fragility'), HM.stars(S.shoe.brittle)]); if (S.shoe.rust > 0.6) feats.splice(3, 0, [L('錆', 'Rust'), L('強い', 'Heavy')]); if (S.shoe.warp > 0.6) feats.splice(3, 0, [L('歪み', 'Warp'), L('大きい', 'Large')]); }
     feats.push([L('気性', "Temper"), S.horse.temper > 0.7 ? L('落ち着きがない', "Restless") : S.horse.temper > 0.4 ? L('ふつう', "Normal") : L('おとなしい', "Calm")]);
     $('inspTitle').textContent = L(`${hv.leg}の蹄 ― ${S.horse.name}`, `${hv.leg} hoof: ${S.horse.name}`);
     $('inspSp').textContent = sp.name;
     $('inspFeat').innerHTML = feats.map(f => `<li><b>${f[0]}</b>${f[1]}</li>`).join('');
     $('inspDesc').textContent = sp.desc;
-    $('inspGoal').textContent = L('点線＝今回の目標形。外周を点線まで落とし、白い古い層を剥がして、蛙は守る。', "Dotted line = target shape. Trim the rim down to it, peel off the old white layer, and protect the frog.");
+    $('inspGo').textContent = S.shoe ? L('蹄鉄を外す', 'Remove the shoe') : L('蹄を返して作業開始', 'Flip the hoof and start');
+    $('inspGoal').textContent = S.shoe ? L('まず蹄鉄を外す。釘の先を起こし、踵から左右交互に浮かせて、ペリッと。', 'First, the shoe. Raise the nail tips, lift each heel in turn, then peel it off.') : L('点線＝今回の目標形。外周を点線まで落とし、白い古い層を剥がして、蛙は守る。', "Dotted line = target shape. Trim the rim down to it, peel off the old white layer, and protect the frog.");
     void st;
     setScreen('inspect');
   }
   function beginWork() {
+    if (S.shoe && !S.shoeRes) { beginShoe(); return; }
     S.phase = 'flip'; S.flip = 0;
     setScreen('work');
     show('toolbar', false); show('sideBtn', false); show('finishBtn', false);
@@ -260,8 +276,32 @@
     S.startTime = performance.now();
     if (!S.firstStroke) $('tutor').classList.add('show');
     setHint(curTools()[0].hint, 3000);
-    if (S.care) { S.careT0 = performance.now(); show('sideBtn', false); $('finishBtn').textContent = L('仕上がりを見る', "See the result"); $('finishBtn').classList.remove('pulse'); }
-    else $('finishBtn').textContent = L('仕上げ完了', "Finish");
+    $('finishBtn').classList.remove('pulse');
+    $('finishBtn').textContent = L('仕上げ完了', "Finish");
+  }
+
+  // ---------- 蹄鉄外し ----------
+  function beginShoe() {
+    S.phase = 'shoe'; $('tutor').classList.remove('show');
+    setScreen('work'); show('toolbar', false); show('sideBtn', false); show('finishBtn', false);
+    S.startTime = performance.now();
+    HM.ShoeStage.begin(shoeDone); renderHUD(); renderTasks();
+  }
+  function shoeDone(r) {
+    S.shoeRes = r;
+    const sv = S.save, s = S.shoe, bonus = Math.round(HM.SHOE_DATA.tune.bonus * r.score / 100 * S.hoof.sp.mult);
+    r.coins = bonus; sv.coins += bonus;
+    const rec = { seed: s.seed, type: s.type, nails: s.nails, th: s.th.map(v => +v.toFixed(3)), bends: s.bends.map(v => +v.toFixed(2)), rust: +s.rust.toFixed(3), wear: +s.wear.toFixed(3), warp: +s.warp.toFixed(3), stamp: s.stamp, ax: +s.ax.toFixed(3), ay: +s.ay.toFixed(3), asym: +s.asym.toFixed(3), size: +s.size.toFixed(3), name: S.horse.name, sp: S.horse.species.id, leg: S.hoofIdx, q: r.score, day: HM.todayStr() };
+    sv.shoes.push(rec); if (sv.shoes.length > 60) { const keep = sv.shoes.slice().sort((a, b) => b.q - a.q)[0]; const i = sv.shoes.findIndex(x => x !== keep); sv.shoes.splice(i, 1); }
+    persist();
+    toast(r.chips ? L(`${r.score}点・棚に追加 +${bonus}コイン`, `${r.score} pts · Added to shelf +${bonus}`) : L(`綺麗に外れた！ ${r.score}点・棚に追加 +${bonus}コイン`, `Clean removal! ${r.score} pts +${bonus}`), '', 2200);
+    A.play('ding', { vol: 0.5 });
+    S.hoof.dirty = { x0: 0, y0: 0, x1: S.hoof.W - 1, y1: S.hoof.H - 1 };
+    R.setHoof(S.hoof); S.hoof.dirty = null; S.underKey = null;
+    const cv = $('three'); cv.style.transition = 'opacity .45s'; cv.style.opacity = 0;
+    resetView(); $('gl').style.opacity = 1;
+    HM.ShoeStage.fadeTimer = setTimeout(() => { HM.ShoeStage.fadeTimer = 0; HM.ShoeStage.end(); }, 470);
+    renderHUD(); renderTasks(); enterWorkPhase();
   }
 
   // ---------- 入力 ----------
@@ -278,12 +318,12 @@
     el.addEventListener('pointermove', onMove, { passive: false });
     el.addEventListener('pointerup', onUp, { passive: false });
     el.addEventListener('pointercancel', onUp, { passive: false });
-    el.addEventListener('lostpointercapture', (e) => { if (S.pointers.has(e.pointerId)) onUp(e); });
+    el.addEventListener('lostpointercapture', (e) => { if (S.pointers.has(e.pointerId)) onUp(e); else if (S.phase === 'shoe') HM.ShoeStage.up(e.pointerId, false); });
     el.addEventListener('wheel', onWheel, { passive: false });
     el.addEventListener('contextmenu', e => e.preventDefault());
-    el.addEventListener('dblclick', (e) => { e.preventDefault(); if (S.phase !== 'work') return; if (S.care) toggleZoomAt(e.clientX, e.clientY); else resetView(); });
+    el.addEventListener('dblclick', (e) => { e.preventDefault(); if (S.phase === 'work') resetView(); });
     ['gesturestart', 'gesturechange', 'gestureend'].forEach(n => document.addEventListener(n, e => e.preventDefault(), { passive: false }));
-    document.addEventListener('touchmove', e => { if (e.target.closest && e.target.closest('.scroll')) return; e.preventDefault(); }, { passive: false });
+    document.addEventListener('touchmove', e => { if (e.target.closest && e.target.closest('.scroll, .card')) return; if (e.cancelable) e.preventDefault(); }, { passive: false });
     document.addEventListener('dblclick', e => e.preventDefault(), { passive: false });
     window.addEventListener('keydown', (e) => {
       if (S.phase !== 'work' || S.screen !== 'work') return;
@@ -296,18 +336,8 @@
   }
   function onDown(e) {
     e.preventDefault();
-    if (S.care && S.phase === 'lift' && S.screen === 'work') { // 脚を持ち上げる：上へなぞる
-      try { e.target.setPointerCapture(e.pointerId); } catch (er) { /* noop */ }
-      S.liftDrag = { id: e.pointerId, y0: e.clientY, l0: S.lift, t0: performance.now(), moved: 0 };
-      return;
-    }
+    if (S.phase === 'shoe' && S.screen === 'work') { try { e.target.setPointerCapture(e.pointerId); } catch (er) { /* noop */ } HM.ShoeStage.down(e.clientX, e.clientY, e.pointerType, e.pointerId); return; }
     if (S.screen !== 'work' || S.phase !== 'work' || S.sideView) return;
-    // ダブルタップ：その場で拡大／戻す（細部確認視点）
-    if (S.care && e.pointerType === 'touch') {
-      const now = performance.now(), lt = S.lastTap;
-      if (lt && now - lt.t < 300 && Math.hypot(e.clientX - lt.x, e.clientY - lt.y) < 30) { S.lastTap = null; toggleZoomAt(e.clientX, e.clientY); return; }
-      S.lastTap = { t: now, x: e.clientX, y: e.clientY };
-    }
     try { e.target.setPointerCapture(e.pointerId); } catch (er) { /* noop */ }
     S.lastPtrType = e.pointerType;
     S.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, type: e.pointerType, sx: e.clientX, sy: e.clientY });
@@ -321,12 +351,7 @@
   }
   function onMove(e) {
     e.preventDefault();
-    if (S.liftDrag && S.liftDrag.id === e.pointerId) {
-      const ld = S.liftDrag; ld.moved = Math.max(ld.moved, Math.abs(e.clientY - ld.y0));
-      S.lift = HM.clamp(ld.l0 + (ld.y0 - e.clientY) / 190, 0, 1.15);
-      if (S.lift >= 1) { S.liftDrag = null; liftDone(); }
-      return;
-    }
+    if (S.phase === 'shoe') { HM.ShoeStage.move(e.clientX, e.clientY, e.pointerId); return; }
     const p = S.pointers.get(e.pointerId);
     if (!p) { if (e.pointerType === 'mouse') S.hover = { x: e.clientX, y: e.clientY }; return; }
     p.x = e.clientX; p.y = e.clientY;
@@ -336,12 +361,7 @@
     else if (S.mode === 'rotate') { const a = Math.atan2(p.y - S.view.cy, p.x - S.view.cx); S.view.rot = S.rot0 + angD(a, S.ang0); }
   }
   function onUp(e) {
-    if (S.liftDrag && S.liftDrag.id === e.pointerId) {
-      const ld = S.liftDrag; S.liftDrag = null;
-      // 上へ十分なぞった、またはタップ（ほぼ動かさずに離した）なら持ち上げる
-      if (S.lift > 0.55 || (ld.moved < 8 && performance.now() - ld.t0 < 400)) liftDone();
-      return;
-    }
+    if (S.phase === 'shoe') HM.ShoeStage.up(e.pointerId, e.type === 'pointercancel');
     const had = S.pointers.delete(e.pointerId);
     if (!had) return;
     if (S.mode === 'tool') endTool(false);
@@ -385,7 +405,7 @@
     if (!S.firstStroke) { S.firstStroke = true; $('tutor').classList.remove('show'); }
     const now = performance.now();
     S.stroke = { tool: S.tool, last: g, lastS: c, t: now, plane: null, dir: null, speed: 0, red: 0, flip: 0, moveT: now, straw: null, pack: 0 };
-    if (S.care) { A.loopStart(S.tool === 'brush' ? 'brushL' : 'scrape'); applySeg(g, g, c, 0); return; }
+    if (S.tool === 'pick' || S.tool === 'brush') { A.loopStart(S.tool === 'brush' ? 'brushL' : 'scrape'); applySeg(g, g, c, 0); return; }
     if (S.tool === 'nipper') { S.nip = { g, s: c, charge: 0 }; A.play('pick', { vol: 0.2, rate: 0.6 }); return; }
     const loop = { knife: 'knife', rasp: 'rasp', oil: 'oil', water: 'steam' }[S.tool];
     if (loop) A.loopStart(loop);
@@ -422,7 +442,7 @@
 
   function applySeg(a, b, c, dts) {
     S.statsDirty = true;
-    if (S.care) { careApply(a, b, c, dts); return; }
+    if (S.stroke.tool === 'pick' || S.stroke.tool === 'brush') { careApply(a, b, c); if (S.hoof.sp.lobes) { const lo = S.hoof.lobeAt(b.x, b.y); if (lo >= 0) angerLobe(lo, dts); } return; }
     const tA = performance.now();
     const st = S.stroke, h = S.hoof;
     const dist = Math.hypot(b.x - a.x, b.y - a.y);
@@ -432,8 +452,7 @@
     for (let k = 0; k < n; k++) {
       const x0 = a.x + (b.x - a.x) * k / n, y0 = a.y + (b.y - a.y) * k / n, x1 = a.x + (b.x - a.x) * (k + 1) / n, y1 = a.y + (b.y - a.y) * (k + 1) / n;
       let ev;
-      if (st.tool === 'pick') ev = h.pick(x0, y0, x1, y1);
-      else if (st.tool === 'knife') ev = h.knife(x0, y0, x1, y1, st);
+      if (st.tool === 'knife') ev = h.knife(x0, y0, x1, y1, st);
       else if (st.tool === 'rasp') ev = h.rasp(x0, y0, x1, y1);
       else if (st.tool === 'oil') ev = h.oilAt(x0, y0, x1, y1);
       else if (st.tool === 'water') ev = h.water(x0, y0, x1, y1);
@@ -458,11 +477,6 @@
     if (tool === 'oil') A.loopSet('oil', 0.2 + sv * 0.4, 0.9 + sv * 0.3);
     if (tool === 'water') A.loopSet('steam', ev.steam > 0.01 ? 0.35 + sv * 0.35 : 0.08, 1);
     // 粒子
-    if (tool === 'pick' && dirt > 0.002) {
-      P.emit('clod', c.x, c.y, Math.min(6, 1 + dirt * 30) * lowQ | 0, { vx, spread: 10 });
-      if (cool('pick', 70)) A.play('pick', { vol: HM.clamp(0.3 + dirt * 6, 0.3, 1), rate: 0.85 + Math.random() * 0.3 });
-      if (cool('vpick', 120)) vib(5);
-    }
     if (tool === 'knife') {
       if (removed > 0.01) P.emit('shaving', c.x, c.y, Math.min(3, removed * 20) * lowQ + (Math.random() < 0.5 ? 1 : 0) | 0, { vx, vy, col: sp.glow ? [250, 240, 255] : sp.heat ? [150, 60, 40] : sp.slime ? [140, 225, 160] : [228, 216, 184] });
       if (removed > 0.005) P.emit('dust', c.x, c.y, 1, {});
@@ -479,24 +493,24 @@
     if (ev.glow > 0) { P.emit('glitter', c.x, c.y, Math.min(4, 1 + ev.glow / 40) * lowQ | 0 || 1, {}); if (cool('sparkle', 400)) A.play('sparkle', { vol: 0.35, rate: 0.9 + Math.random() * 0.3 }); }
     if (sp.slime && removed > 0.004 && Math.random() < 0.3) P.emit('goo', c.x, c.y, 1, {});
     // ケルベロス
-    if (sp.lobes && ev.lobe >= 0 && ev.cells > 0) { // 触れている時間で怒る
-      S.lobeWork[ev.lobe] += Math.max(dts, 0.016);
-      if (S.lobeWork[ev.lobe] > 2.6) {
-        S.lobeWork[ev.lobe] = 1;
-        A.play('growl', { vol: 0.9, rate: 0.9 + ev.lobe * 0.1 });
-        toast(L(['左', '真ん中', '右'], ['Left', 'Middle', 'Right'])[ev.lobe] + L('の頭が唸った！別の指へ', " head growled! Switch toes"), 'warn');
-        legPull(true);
-      }
-    }
+    if (sp.lobes && ev.lobe >= 0 && ev.cells > 0) angerLobe(ev.lobe, dts);
     // 危険
-    if (ev.frog > 0) hurt(sp.lobes ? L('肉球…じゃなく蛙を傷つけた！', "You hurt the paw... er, the frog!") : L('蛙を傷つけた！', "You hurt the frog!"), c);
+    if (ev.frog > 0) hurt(sp.lobes ? L('肉球…じゃなく蛙にさわった', "That was the paw... er, the frog") : L('そこは蛙（V字）', "That is the frog"), c);
     S.redAcc += ev.newRed;
-    if (S.redAcc > 60) { S.redAcc = 0; hurt(L('削りすぎ！敏感層が出た', "Too deep! You hit the sensitive layer"), c); }
+    if (S.redAcc > 60) { S.redAcc = 0; hurt(L('削りすぎ。ここまで', "Too deep. Stop here"), c); }
     else if (ev.warn > 2 && S.warnCd <= 0) {
       S.warnCd = 1.4; A.play('warn', { vol: 0.5 }); vib(15);
-      floatText(c.x, c.y - 30, L('あと少しで敏感層', "Almost at the sensitive layer"), '#ffb3a0');
+      floatText(c.x, c.y - 30, L('もう十分', "That is deep enough"), '#ffd9b0');
     }
     void dist;
+  }
+  function angerLobe(k, dts) { // 触れている時間で怒る
+    S.lobeWork[k] += Math.max(dts, 0.016);
+    if (S.lobeWork[k] <= 2.6) return;
+    S.lobeWork[k] = 1;
+    A.play('growl', { vol: 0.9, rate: 0.9 + k * 0.1 });
+    toast(L(['左', '真ん中', '右'], ['Left', 'Middle', 'Right'])[k] + L('の頭が唸った！別の指へ', " head growled! Switch toes"), 'warn');
+    legPull(true);
   }
   function cool(key, ms) { const now = performance.now(); if ((S.sfxCd[key] || 0) > now) return false; S.sfxCd[key] = now + ms; return true; }
 
@@ -519,7 +533,7 @@
     }
     if (ev.cells === 0 && ev.flareGone === 0) {
       if (ev.soleTouch) floatText(c.x, c.y - 40, L('ニッパーは外周（蹄壁）用', "Nippers are for the rim (wall)"), '#ddd');
-      if (ev.frog) hurt(L('蛙を挟んだ！', "You pinched the frog!"), c);
+      if (ev.frog) hurt(L('そこは蛙（V字）', "That is the frog"), c);
       return;
     }
     A.play('nip', { vol: 1, rate: 0.92 + Math.random() * 0.16 });
@@ -533,9 +547,9 @@
     if (ev.zone === 'good') P.emit('ring', c.x, c.y, 1, { size: 26, col: [160, 255, 160] });
     if (ev.crumble) toast(L('薄い蹄壁が欠けた…', "The thin wall chipped..."), 'warn');
     if (sp.hard > 1.5 && ev.cells && !ev.removed && cool('draftHint', 4000)) setHint(L('硬い！同じ所をもう一度噛む', "Tough! Bite the same spot again"), 2000);
-    if (ev.frog) hurt(L('蛙を挟んだ！', "You pinched the frog!"), c);
+    if (ev.frog) hurt(L('そこは蛙（V字）', "That is the frog"), c);
     S.redAcc += ev.newRed;
-    if (S.redAcc > 60) { S.redAcc = 0; hurt(L('深すぎ！白線を越えた', "Too deep! Past the white line"), c); }
+    if (S.redAcc > 60) { S.redAcc = 0; hurt(L('深すぎ。白線まで', "Too deep. Stop at the white line"), c); }
     else if (ev.warn > 2) { A.play('warn', { vol: 0.5 }); }
   }
 
@@ -543,11 +557,10 @@
     if (S.hurtCd > 0) return;
     S.hurtCd = 1.6;
     S.hearts--; S.hurts++; S.hoofHurts++;
-    A.play('snort', { vol: 1, rate: 1.1 }); A.play('warn', { vol: 0.7, rate: 0.8 });
-    vib([60, 40, 60]);
+    A.play('snort', { vol: 0.5, rate: 0.95 }); A.play('warn', { vol: 0.5, rate: 0.8 });
+    vib([30, 30, 30]);
     toast(msg, 'bad');
-    if (c) floatText(c.x, c.y - 50, L('痛っ！', "Ouch!"), '#ff7a6a');
-    $('app').classList.add('hurtflash'); setTimeout(() => $('app').classList.remove('hurtflash'), 300);
+    if (c) floatText(c.x, c.y - 50, L('おっと', "Oops"), '#ffd9b0');
     renderHUD();
     legPull(true);
     if (S.hearts <= 0) { setTimeout(() => finishHoof(true), 900); }
@@ -587,13 +600,15 @@
     let level = st.level;
     if (st.balance != null) level = level * 0.4 + st.balance * 0.6;
     const safety = Math.max(0, 15 - hurts * 5 - st.red * 0.01);
+    const pebbles = S.clean ? S.clean.stones.filter(s => !s.out).length : 0;
     const shapePen = Math.min(8, st.crumble * 0.04);
     const parts = {
-      '掃除': st.clean * 14, 'ソール': st.sole * 18, '蹄壁の長さ': st.wall * 22, '形（張り出し）': st.flare * 12 - shapePen,
+      '掃除': st.clean * 14 - pebbles * 0.7, 'ソール': st.sole * 18, '蹄壁の長さ': st.wall * 22, '形（張り出し）': st.flare * 12 - shapePen,
       '平ら・バランス': level * 12, '艶': st.oil * 7, '安全': safety,
     };
     let total = 0; for (const k in parts) { parts[k] = Math.max(0, parts[k]); total += parts[k]; }
     void sp;
+    if (S.shoeRes) { const w = HM.SHOE_DATA.tune.weight; total = total * (1 - w) + S.shoeRes.score * w; }
     return { total: Math.round(HM.clamp(total, 0, 100)), parts };
   }
   function rankOf(s) { return s >= 90 ? 'S' : s >= 80 ? 'A' : s >= 65 ? 'B' : s >= 45 ? 'C' : 'D'; }
@@ -619,6 +634,7 @@
     if (failed) coins = Math.round(coins * 0.5);
     const res = { leg: S.hoof.spec.leg, score: failed ? Math.min(sc.total, 30) : sc.total, rank, parts: sc.parts, before: S.before, after, time, coins, combo: sv.combo, hurts: S.hoofHurts, failed };
     S.results.push(res);
+    res.shoe = S.shoeRes ? S.shoeRes.score : null;
     sv.coins += coins; persist();
     A.stopAllLoops();
     if (!failed) { A.play(sc.total >= 80 ? 'chime' : 'ding', { vol: 0.8 }); if (S.hoof.sp.glow && sc.total >= 85) A.play('sparkle', { vol: 0.8 }); }
@@ -627,6 +643,7 @@
     $('hdScore').innerHTML = `<b class="rank r${rank}">${rank}</b><span>${res.score}<small>${L('点', 'pts')}</small></span>`;
     $('hdBreak').innerHTML = Object.entries(sc.parts).map(([k, v]) => `<li><span>${PART_LABEL[k] || k}</span><i><u style="width:${(v / ({ '掃除': 14, 'ソール': 18, '蹄壁の長さ': 22, '形（張り出し）': 12, '平ら・バランス': 12, '艶': 7, '安全': 15 }[k]) * 100).toFixed(0)}%"></u></i><b>${v.toFixed(0)}</b></li>`).join('');
     $('hdMeta').textContent = L(`${fmtTime(time)}・${coins}コイン${sv.combo > 1 ? '・' + sv.combo + 'コンボ' : ''}`, `${fmtTime(time)} · ${coins} coins${sv.combo > 1 ? ' · ' + sv.combo + ' combo' : ''}`);
+    if (S.shoeRes) $('hdBreak').insertAdjacentHTML('afterbegin', `<li><span>${L('蹄鉄外し', 'Shoe removal')}</span><i><u style="width:${S.shoeRes.score}%"></u></i><b>${S.shoeRes.score}</b></li>`);
     const ba = $('hdBA'); ba.innerHTML = '';
     const b1 = res.before.cloneNode ? cloneCanvas(res.before) : res.before, a1 = cloneCanvas(res.after);
     const w1 = document.createElement('div'); w1.className = 'baimg'; w1.appendChild(b1); w1.insertAdjacentHTML('beforeend', '<em>BEFORE</em>');
@@ -770,13 +787,8 @@
     return composeBA(r.before, r.after, (c, x) => {
       c.font = 'bold 30px ' + FONT; c.fillStyle = '#f2e6cf'; c.fillText(S.horse.name, x, 228);
       c.font = '21px ' + FONT; c.fillStyle = '#cdb894'; c.fillText(`${S.horse.species.name} · ${r.leg}`, x, 262);
-      if (S.final.care) {
-        c.font = 'bold 56px ' + FONT; c.fillStyle = '#ffe39a'; c.fillText(S.final.rank, x, 370);
-        c.font = 'bold 34px ' + FONT; c.fillStyle = '#f2e6cf'; c.fillText(L(`きれい度 ${r.score}%`, `Clean ${r.score}%`), x, 432);
-      } else {
         c.font = 'italic 900 100px ' + FONT; c.fillStyle = '#ffe39a'; c.fillText(S.final.rank, x, 390);
         c.font = 'bold 40px ' + FONT; c.fillStyle = '#f2e6cf'; c.fillText(L(`${S.final.total}点`, `${S.final.total} pts`), x, 446);
-      }
     });
   }
   function makeOgImage(before, after) {
@@ -788,7 +800,7 @@
   }
   async function share() {
     const cv = makeShareImage();
-    const text = window.LANG !== 'ja' ? (S.final.care ? `I cleaned ${S.horse.name}'s hooves (${S.horse.species.name}). ${S.final.total}% clean ${S.final.rank} #HOOFMASTER` : `I trimmed ${S.horse.name}'s hooves (${S.horse.species.name}). ${S.final.total} pts, rank ${S.final.rank} #HOOFMASTER`) : S.final.care ? `${S.horse.name}（${S.horse.species.name}）の蹄をきれいにした。きれい度${S.final.total}% ${S.final.rank} #HOOFMASTER #蹄のお手入れ` : `${S.horse.name}（${S.horse.species.name}）の蹄を削った。${S.final.total}点・${S.final.rank}ランク #HOOFMASTER #蹄削り職人`;
+    const text = window.LANG !== 'ja' ? `I trimmed ${S.horse.name}'s hooves (${S.horse.species.name}). ${S.final.total} pts, rank ${S.final.rank} #HOOFMASTER` : `${S.horse.name}（${S.horse.species.name}）の蹄を削った。${S.final.total}点・${S.final.rank}ランク #HOOFMASTER #蹄削り職人`;
     const blob = await new Promise(res => cv.toBlob(res, 'image/png'));
     const file = new File([blob], 'hoofmaster.png', { type: 'image/png' });
     try {
@@ -830,8 +842,39 @@
     $('zukanList').querySelectorAll('button[data-sp]').forEach(b => b.onclick = () => startHorse({ species: b.dataset.sp }));
   }
 
+  // ---------- 蹄鉄の棚 ----------
+  const thumbs = new Map();
+  function shoeThumb(s, size) {
+    const k = s.seed + '|' + s.type + '|' + size; if (thumbs.has(k)) return cloneCanvas(thumbs.get(k));
+    let c = null; try { c = HM.Shoe3D && !HM.Shoe3D.failed ? HM.Shoe3D.thumb(s, size, 0) : null; } catch (e) { c = null; }
+    if (!c) { c = document.createElement('canvas'); c.width = c.height = size; const x = c.getContext('2d'), col = HM.SHOE_DATA.types[s.type].look.col; x.strokeStyle = `rgb(${col})`; x.lineWidth = size * 0.13; x.beginPath(); x.arc(size / 2, size * 0.48, size * 0.3, Math.PI * 0.75, Math.PI * 2.25); x.stroke(); }
+    thumbs.set(k, c); return cloneCanvas(c);
+  }
+  function renderShelf() {
+    const list = S.save.shoes.slice().reverse(), box = $('shelfList'), T = HM.SHOE_DATA.types;
+    const kinds = new Set(S.save.shoes.map(s => s.type));
+    $('shelfMeta').textContent = L(`${list.length}本・${kinds.size} / ${Object.keys(T).length}種類`, `${list.length} shoes · ${kinds.size} / ${Object.keys(T).length} kinds`);
+    box.innerHTML = list.length ? '' : `<p class="meta">${L('まだ1本もありません。馬の蹄鉄を外すと、ここに並びます。', 'No shoes yet. Every shoe you remove is kept here.')}</p>`;
+    $('shelfDetail').classList.add('hidden');
+    list.filter(s => T[s.type]).forEach((s) => {
+      const b = document.createElement('button'); b.className = 'shoe'; box.appendChild(b);
+      requestAnimationFrame(() => { b.prepend(shoeThumb(s, 144)); });
+      b.insertAdjacentHTML('beforeend', `<span></span>`); b.querySelector('span').textContent = s.name;
+      b.onclick = () => {
+        const d = $('shelfDetail'); d.classList.remove('hidden'); d.innerHTML = ''; d.appendChild(shoeThumb(s, 420));
+        const sp = HM.SPECIES[s.sp], p = document.createElement('p'); p.className = 'meta';
+        p.textContent = L(`${T[s.type].name}／${s.name}（${sp ? sp.name : ''}・${HM.LEGS[s.leg]}）／刻印「${s.stamp}」・釘${s.nails}本・摩耗${Math.round(s.wear * 100)}%・錆${Math.round(s.rust * 100)}%／外し方 ${s.q}点・${s.day}`, `${T[s.type].name} / ${s.name} (${sp ? sp.name : ''}, ${HM.LEGS[s.leg]}) / Stamp "${s.stamp}" · ${s.nails} nails · wear ${Math.round(s.wear * 100)}% · rust ${Math.round(s.rust * 100)}% / ${s.q} pts · ${s.day}`);
+        d.appendChild(p); d.scrollIntoView({ block: 'nearest' });
+      };
+    });
+  }
+  function applyCalm() { document.body.classList.toggle('calm', !!S.save.calm); }
+
   function bindUI() {
-    $('btnCare').onclick = () => startCare({});
+    $('btnShelf').onclick = () => { renderShelf(); setScreen('shelf'); };
+    const calmEls = [$('calm-t'), $('calm-p')];
+    calmEls.forEach(el => { el.checked = !!S.save.calm; el.onchange = () => { S.save.calm = el.checked; calmEls.forEach(o => { o.checked = el.checked; }); persist(); applyCalm(); }; });
+    applyCalm();
     $('btnStart').onclick = () => startHorse({});
     $('btnDaily').onclick = () => startHorse({ daily: true });
     $('btnShop').onclick = () => { renderShop(); setScreen('shop'); };
@@ -842,7 +885,6 @@
     $('inspGo').onclick = beginWork;
     $('sideBtn').onclick = toggleSide;
     $('finishBtn').onclick = () => {
-      if (S.care) { finishCare(); return; }
       const st = S.hoof.stats();
       const lowTask = TASKS.filter(t => st[t.key] < t.th * 0.6);
       if (lowTask.length >= 2) { $('cfMsg').textContent = L(`まだ「${lowTask.map(t => t.name).join('・')}」が残っています。仕上げますか？`, `${lowTask.map(t => t.name).join(', ')} still unfinished. Finish anyway?`); setScreen('confirm'); }
@@ -850,8 +892,8 @@
     };
     $('cfYes').onclick = () => { setScreen('work'); finishHoof(false); };
     $('cfNo').onclick = () => setScreen('work');
-    $('hdNext').onclick = () => { if (S.care && S.hoofIdx >= S.horse.hooves.length - 1) showCareResult(); else nextHoof(); };
-    $('btnMenu').onclick = () => { if (S.screen === 'work') { endTool(true); setScreen('pause'); } };
+    $('hdNext').onclick = () => { nextHoof(); };
+    $('btnMenu').onclick = () => { if (S.screen === 'work') { endTool(true); if (S.phase === 'shoe') HM.ShoeStage.pause(); setScreen('pause'); } };
     $('pResume').onclick = () => setScreen('work');
     // 音量スライダー（タイトルと一時停止の2か所、値は同期）
     for (const k of ['se', 'bgm']) {
@@ -866,7 +908,7 @@
       });
     }
     $('pReset').onclick = () => { resetView(); setScreen('work'); };
-    $('pQuit').onclick = () => { A.stopAllLoops(); S.phase = 'none'; setScreen('title'); };
+    $('pQuit').onclick = () => { A.stopAllLoops(); HM.ShoeStage.end(); S.view.ox = S.view.oy = S.view.orot = 0; S.pull = null; S.phase = 'none'; setScreen('title'); };
     $('rsShare').onclick = share;
     // 1頭終わった区切りでだけ広告（無い・ブロック・クールダウン中でもそのまま先へ進む）
     let adBusy = false;
@@ -874,7 +916,7 @@
       if (adBusy) return; adBusy = true;
       Platform.midgameAd(() => { adBusy = false; next(); }, { pause: (on) => A.setForceMute('ad', on) });
     };
-    $('rsNext').onclick = () => afterHorse(() => { if (S.care) startCare({}); else startHorse({}); });
+    $('rsNext').onclick = () => afterHorse(() => startHorse({}));
     $('rsTitle').onclick = () => afterHorse(() => setScreen('title'));
     if (Platform.onCrazyGames) $('rsShare').style.display = 'none'; // 外部への共有は出さない
     $('suggest').onclick = () => { const t = $('suggest').dataset.tool; if (t) selectTool(t); };
@@ -882,62 +924,7 @@
     setupBA();
   }
 
-  // =====================================================================
-  // お手入れモード（蹄ピック／ブラシで日常の清掃。削らない・傷つけない）
-  // =====================================================================
-  const CARE_SPECIES = ['thoroughbred', 'thoroughbred', 'pony', 'donkey', 'draft'];
-  function startCare(opts) {
-    opts = opts || {};
-    S.care = true;
-    const seed = opts.seed != null ? opts.seed : (Date.now() ^ (Math.random() * 1e9)) >>> 0;
-    const rnd = HM.rng(seed + 7);
-    const spId = opts.species && HM.SPECIES[opts.species] && !HM.SPECIES[opts.species].rare ? opts.species : rnd.pick(CARE_SPECIES);
-    S.horse = HM.makeHorse(seed, spId);
-    // 日常の手入れを受けている蹄：伸び・張り出し・ひびは少なく、汚れは清掃側で作る
-    S.horse.hooves.forEach(hv => { hv.growth *= 0.15; hv.flare = 0; hv.cracks = 0; hv.thrush = 0; hv.dirt = 0; hv.bars *= 0.3; hv.flake *= 0.5; });
-    const order = HM.CLEAN_ORDER.slice();
-    for (let k = order.length - 1; k > 0; k--) { const j = Math.floor(rnd() * (k + 1)); const tmp = order[k]; order[k] = order[j]; order[j] = tmp; }
-    S.carePatterns = opts.pattern && HM.CLEAN_PATTERNS[opts.pattern] ? [opts.pattern, opts.pattern, opts.pattern, opts.pattern] : order.slice(0, 4);
-    S.hoofIdx = 0; S.results = []; S.hearts = 3; S.hurts = 0;
-    buildToolbar();
-    if (A.ok) A.startMusic();
-    startHoof();
-  }
-  function startCareHoof() {
-    const spec = S.horse.hooves[S.hoofIdx];
-    S.hoof = new HM.Hoof(spec, toolsCfg());
-    S.clean = new HM.Clean(S.hoof, S.carePatterns[S.hoofIdx % S.carePatterns.length], spec.seed + 99);
-    S.hoof.shadeRect(0, 0, S.hoof.W - 1, S.hoof.H - 1);
-    R.setHoof(S.hoof);
-    leg = FX.makeLeg(S.hoof, S.horse.coat);
-    layout(); resetView();
-    S.before = R.snapshot(400, 480, 0);
-    S.t = 0; S.suggested = {}; S.firstStroke = S.hoofIdx > 0 || S.save.horses > 0 || S.save.careDone > 0;
-    S.pull = null; S.view.ox = S.view.oy = S.view.orot = 0;
-    S.tool = 'cpick'; refreshToolbar();
-    S.careStats = S.clean.stats(); S.careFinishHinted = false;
-    S.phase = 'lift'; S.lift = 0; S.liftDrag = null;
-    S.sideInfo0 = sideInfo(); S.sideInfo0.trimmed = true; S.sideInfo0.toeEx = 0.02; S.sideInfo0.heelEx = 0.01;
-    renderHUD(); renderTasks();
-    setScreen('work');
-    show('toolbar', false); show('sideBtn', false); show('finishBtn', false);
-    setHint(S.hoofIdx === 0 ? L('画面を上へなぞって脚を持ち上げる', "Swipe up to lift the leg") : L(spec.leg + 'の脚を持ち上げる', 'Lift the ' + spec.leg.toLowerCase() + ' leg'), 4000);
-    $('timer').textContent = HM.CLEAN_PATTERNS[S.clean.pid].name;
-  }
-  function liftDone() {
-    if (S.phase !== 'lift') return;
-    S.lift = 1;
-    A.play('hoofKnock', { vol: 0.9, rate: 0.95 + Math.random() * 0.1 });
-    vib(12);
-    beginWork(); // 既存の「蹄を返す」演出で底面ビューへ
-  }
-  function toggleZoomAt(x, y) {
-    const g = toGrid(x, y);
-    S.zoom = S.zoom > 1.4 ? 1 : 2.1;
-    S.view.scale = S.fit * S.zoom;
-    if (S.zoom === 1) resetView(); else anchor(g, x, y);
-  }
-
+  // ---------- 汚れ落とし（ピック・ブラシ） ----------
   // 道具の1区間ぶんの処理
   function careApply(a, b, c) {
     const st = S.stroke, cl = S.clean;
@@ -1016,148 +1003,24 @@
     // 長押し：一点を丁寧に（細部）
     const st = S.stroke;
     S.detailOn = false; if (!st) S.detailT = 0;
-    if (st && st.tool === 'cpick' && performance.now() - st.moveT > 320) {
+    if (st && st.tool === 'pick' && performance.now() - st.moveT > 320) {
       S.detailOn = true;
       const now = performance.now(), rdt = Math.min(0.1, (now - (S.detailT || now)) / 1000) || dt; S.detailT = now; // 実時間で進める
       const ev = cl.detail(st.last.x, st.last.y, rdt);
       if (ev.removed > 0 || ev.stoneTick || ev.clumpBreak.length || ev.stonePop.length) { S.statsDirty = true; careEvents(ev, st, st.lastS); }
       if (cool('detailTick', 110)) { A.play('pick', { vol: 0.2, rate: 1.6 + Math.random() * 0.4 }); vib(3); }
     }
-    S.statsT -= dt;
-    if (S.statsT <= 0 && S.statsDirty) {
-      S.statsT = 0.4; S.statsDirty = false;
-      S.careStats = cl.stats(); renderCareTasks();
-      const s = S.careStats;
-      if (!S.careFinishHinted && s.removal > 0.94 && s.foreignLeft === 0 && s.area > 0.9) {
-        S.careFinishHinted = true;
-        $('finishBtn').classList.add('pulse'); A.play('ding', { vol: 0.5 });
-        const el = $('suggest'); el.innerHTML = L('きれいになった！ <b>仕上がりを見る</b> ▶', 'All clean! <b>See the result</b> ▶'); el.dataset.tool = ''; el.classList.add('show');
-        setTimeout(() => el.classList.remove('show'), 4000);
-      } else if (!S.suggested.brush && s.removal > 0.8 && s.film > 0.08 && S.tool === 'cpick') {
-        S.suggested.brush = 1;
-        const el = $('suggest'); el.innerHTML = L('残った粉は <b>ブラシ</b> で ▶', 'Brush off the leftover dust ▶'); el.dataset.tool = 'brush'; el.classList.add('show');
-        setTimeout(() => el.classList.remove('show'), 4000);
-      }
-    }
   }
-  // 段階に関係なく毎フレーム（持ち上げ・鑑賞・破片）
-  function careAlways(dt) {
-    if (S.clean) S.clean.update(dt);
-    if (S.phase === 'lift' && !S.liftDrag) S.lift = Math.max(0, S.lift - dt * 2.2); // 途中で離すと下りる
-    if (S.phase === 'admire') {
-      S.admireT = (performance.now() - S.admireStart) / 1000; // 実時間（遅い端末でも同じ長さ）
-      const v = S.view, e = Math.min(1, S.admireT / 0.8);
-      v.rot = Math.sin(S.admireT * 0.55) * 0.22 * e;
-      v.scale = S.fit * (1 + 0.04 * Math.sin(S.admireT * 0.8));
-      if (S.admireT > 2.6 && !S.admireShown) { S.admireShown = true; showCareCard(); }
-    }
-  }
-  function renderCareTasks() {
-    const s = S.careStats; if (!s) return;
-    const foreignTotal = s.stones + s.straw, foreignDone = foreignTotal - s.foreignLeft;
-    const items = [
-      { name: L('泥', "Mud"), v: s.removal, label: Math.round(s.removal * 100) + '%' },
-      { name: L('異物', "Debris"), v: foreignTotal ? foreignDone / foreignTotal : 1, label: foreignTotal ? foreignDone + '/' + foreignTotal : L('なし', "None") },
-      { name: L('仕上げ', "Finish"), v: s.area, label: Math.round(s.area * 100) + '%' },
-    ];
-    $('tasks').innerHTML = items.map(t => '<div class="task ' + (t.v >= 0.95 ? 'ok' : '') + '"><b>' + t.name + ' <em>' + t.label + '</em></b><i><u style="width:' + (HM.clamp(t.v, 0, 1) * 100).toFixed(0) + '%"></u></i></div>').join('');
-  }
-  // 持ち上げ段階：側面の立ち姿から、なぞった量だけ脚が上がる
-  function drawLift(k) {
-    R.draw({ hidden: true });
-    drawUnderCached(viewForDraw(), k, false);
-    fxc.setTransform(k, 0, 0, k, 0, 0);
-    const l = HM.smooth(0, 1, S.lift), info = S.sideInfo0;
-    // 球節（蹄の少し上）を支点に、蹄が持ち上がりながら蹄底をこちらへ向ける
-    const s = Math.min(cssW * 0.5, cssH * 0.34) * (0.85 + 0.15 * (info.size || 1)), G = cssH * 0.62;
-    const px = cssW * 0.5, py = G - s * 0.3; // 蹄の中心
-    fxc.save();
-    // 床から浮き上がり、つま先が下がって蹄底がこちらを向き始める
-    fxc.translate(px, py - l * cssH * 0.2); fxc.rotate(l * 0.45); fxc.scale(1, 1 - l * 0.25); fxc.translate(-px, -py);
-    FX.drawSide(fxc, cssW, cssH, Object.assign({}, info, { gy: 0.62 }), S.view.time);
-    fxc.restore();
-    // 持ち上がるにつれて暗転→底面ビューへの橋渡し
-    if (l > 0.6) { fxc.fillStyle = 'rgba(10,7,5,' + ((l - 0.6) * 1.2) + ')'; fxc.fillRect(0, 0, cssW, cssH); }
-    // 上向きのガイド
-    const a = (0.5 + 0.4 * Math.sin(S.view.time * 4)) * (1 - l);
-    fxc.fillStyle = 'rgba(242,230,207,' + a + ')'; fxc.strokeStyle = fxc.fillStyle; fxc.lineWidth = 3;
-    const gx = cssW * 0.82, gy = cssH * 0.62 - (S.view.time * 40 % 60);
-    fxc.beginPath(); fxc.moveTo(gx, gy + 50); fxc.lineTo(gx, gy); fxc.stroke();
-    fxc.beginPath(); fxc.moveTo(gx - 9, gy + 10); fxc.lineTo(gx, gy - 4); fxc.lineTo(gx + 9, gy + 10); fxc.fill();
-    P.draw(fxc);
-  }
-
-  // 仕上がりの確認
-  function finishCare() {
-    if (S.phase !== 'work') return;
-    endTool(true);
-    S.careStats = S.clean.stats();
-    resetView();
-    S.hoof.flush(); R.upload({ x0: 0, y0: 0, x1: S.hoof.W - 1, y1: S.hoof.H - 1 });
-    S.careAfter = R.snapshot(400, 480, S.view.time);
-    S.phase = 'admire'; S.admireT = 0; S.admireStart = performance.now(); S.admireShown = false;
-    show('toolbar', false); show('finishBtn', false); $('suggest').classList.remove('show');
-    A.stopAllLoops();
-    const s = S.careStats;
-    A.play(s.removal > 0.9 ? 'chime' : 'ding', { vol: 0.7 });
-    P.emit('glitter', cssW / 2, cssH * 0.45, s.removal > 0.9 ? 14 : 4, {});
-  }
-  function careStars(s) { const v = s.removal * 0.5 + s.area * 0.5 - s.film * 0.5; return v > 0.93 ? 3 : v > 0.8 ? 2 : 1; }
-  function showCareCard() {
-    const s = S.careStats, spec = S.hoof.spec, time = (performance.now() - S.careT0) / 1000;
-    const stars = careStars(s), pct = Math.round((s.removal * 0.5 + s.area * 0.5) * 100);
-    const rm = s.removed;
-    S.results.push({ leg: spec.leg, score: pct, rank: '★'.repeat(stars), before: S.before, after: S.careAfter, time, coins: 0, pattern: HM.CLEAN_PATTERNS[S.clean.pid].name, stats: s });
-    $('hdTitle').textContent = L(spec.leg + ' きれいになりました', spec.leg + ' hoof is clean');
-    $('hdScore').innerHTML = '<b class="rank rS" style="font-style:normal;letter-spacing:2px">' + '★'.repeat(stars) + '<span style="opacity:.25">' + '★'.repeat(3 - stars) + '</span></b>';
-    const rows = [
-      [L('汚れの除去率', "Dirt removed"), s.removal, Math.round(s.removal * 100) + '%'],
-      [L('清掃した範囲', "Area cleaned"), s.area, Math.round(s.area * 100) + '%'],
-      [L('小石', "Pebbles"), s.stones ? (s.stones - s.stonesLeft) / s.stones : 1, s.stones ? (s.stones - s.stonesLeft) + '/' + s.stones + L('個', '') : L('なし', "None")],
-      [L('藁・繊維', "Straw & fibers"), s.straw ? (s.straw - s.strawLeft) / s.straw : 1, s.straw ? (s.straw - s.strawLeft) + '/' + s.straw + L('本', '') : L('なし', "None")],
-    ];
-    $('hdBreak').innerHTML = rows.map(r => '<li><span>' + r[0] + '</span><i><u style="width:' + (HM.clamp(r[1], 0, 1) * 100).toFixed(0) + '%"></u></i><b style="width:auto;min-width:48px">' + r[2] + '</b></li>').join('');
-    $('hdMeta').textContent = HM.CLEAN_PATTERNS[S.clean.pid].name + L('・' + fmtTime(time) + '・剥がした泥の塊 ' + rm.clumps + '・溝から抜いた詰まり ' + rm.plugs, ' · ' + fmtTime(time) + ' · Mud clumps ' + rm.clumps + ' · Plugs pulled ' + rm.plugs);
-    const ba = $('hdBA'); ba.innerHTML = '';
-    [[S.before, 'BEFORE'], [S.careAfter, 'AFTER']].forEach(pair => { const w = document.createElement('div'); w.className = 'baimg'; w.appendChild(cloneCanvas(pair[0])); w.insertAdjacentHTML('beforeend', '<em>' + pair[1] + '</em>'); ba.appendChild(w); });
-    const last = S.hoofIdx >= S.horse.hooves.length - 1;
-    $('hdNext').textContent = last ? L('4本とも終わり ▶', "All 4 done ▶") : L('次の蹄へ ▶', "Next hoof ▶");
-    S.save.careDone = (S.save.careDone || 0) + 1; persist();
-    setScreen('hoofDone');
-  }
-  function showCareResult() {
-    const n = S.results.length, avg = Math.round(S.results.reduce((a, r) => a + r.score, 0) / Math.max(1, n));
-    const stars = Math.round(S.results.reduce((a, r) => a + r.rank.length, 0) / Math.max(1, n));
-    S.final = { total: avg, rank: '★'.repeat(stars), care: true };
-    let bi = 0; S.results.forEach((r, k) => { if (r.score > S.results[bi].score) bi = k; });
-    S.baIdx = bi;
-    $('rsName').textContent = S.horse.name;
-    $('rsSp').textContent = S.horse.species.name + L('・お手入れ', " · Cleaning");
-    $('rsScore').innerHTML = '<b class="rank rS" style="font-style:normal;font-size:34px">' + S.final.rank + '</b><span>' + avg + '<small>%</small></span>';
-    const tot = S.results.reduce((a, r) => { a.st += r.stats.stones - r.stats.stonesLeft; a.sw += r.stats.straw - r.stats.strawLeft; a.cl += r.stats.removed.clumps; return a; }, { st: 0, sw: 0, cl: 0 });
-    $('rsMeta').innerHTML = L(n + '本の蹄がきれいになりました。<br>取り除いた物：小石 ' + tot.st + '個・藁 ' + tot.sw + '本・泥の塊 ' + tot.cl + '個', n + ' hooves cleaned.<br>Removed: ' + tot.st + ' pebbles · ' + tot.sw + ' straws · ' + tot.cl + ' mud clumps');
-    $('rsThumbs').innerHTML = '';
-    S.results.forEach((r, k) => {
-      const b = document.createElement('button'); b.className = 'thumb' + (k === bi ? ' on' : '');
-      b.appendChild(cloneCanvas(r.after)); b.insertAdjacentHTML('beforeend', '<span>' + r.leg + ' ' + r.score + '%</span>');
-      b.onclick = () => { S.baIdx = k; [...$('rsThumbs').children].forEach((x, j) => x.classList.toggle('on', j === k)); drawBA(); };
-      $('rsThumbs').appendChild(b);
-    });
-    S.baPos = 0.5; drawPortrait();
-    setScreen('result'); S.phase = 'none';
-    drawBA(); A.play('chime', { vol: 0.6 });
-  }
-
   // ---------- メインループ ----------
   let last = 0;
   function frame(ts) {
     const dt = Math.min(0.05, (ts - (last || ts)) / 1000); last = ts;
     const t0 = performance.now();
-    try { update(dt); draw(dt); } catch (e) { reportError(e); }
+    try { update(dt, dt); draw(dt); } catch (e) { reportError(e); }
     const pm = HM.perf || (HM.perf = { n: 0, sum: 0, max: 0, slow: 0 }); const ms = performance.now() - t0; pm.n++; pm.sum += ms; if (ms > pm.max) pm.max = ms; if (ms > 16) pm.slow++;
     requestAnimationFrame(frame);
   }
-  function update(dt) {
+  function update(dt, rdt) {
     const v = S.view;
     v.time += dt;
     v.sway = Math.sin(v.time * 0.6) * 0.5 + Math.sin(v.time * 1.7) * 0.15;
@@ -1171,7 +1034,8 @@
       $('gl').style.opacity = Math.min(1, S.flip * 1.6);
       if (S.flip >= 1) { $('gl').style.opacity = 1; S.view.rot = 0; S.view.scale = S.fit; enterWorkPhase(); }
     }
-    if (S.care) careAlways(dt);
+    if (S.clean) S.clean.update(dt);
+    if (S.phase === 'shoe' && S.screen === 'work') HM.ShoeStage.update(rdt || dt);
     if (S.phase === 'work' && S.screen === 'work') {
       S.t += dt;
       S.hoof.update(dt);
@@ -1180,19 +1044,18 @@
         S.nip.charge += dt / 1.0;
         if (S.nip.charge >= 1.3) { doNip(S.nip); S.nip.charge = 0; S.nip = null; S.stroke = null; S.mode = 'none'; }
       }
-      if (S.care) careUpdate(dt);
-      else {
+      careUpdate(dt);
       // 馬が足を引く
       S.nextPull -= dt;
       if (S.nextPull <= 0 && !S.pull) { legPull(false); S.nextPull = pullInterval(); }
       if (S.pull) {
         const p = S.pull; p.t += dt;
-        if (p.phase === 'warn') { v.ox = (Math.random() - 0.5) * 3; v.oy = (Math.random() - 0.5) * 3; if (p.t > 0.65) { p.phase = 'pull'; p.t = 0; } }
+        if (p.phase === 'warn') { const j = S.save.calm ? 0 : 3; v.ox = (Math.random() - 0.5) * j; v.oy = (Math.random() - 0.5) * j; if (p.t > 0.65) { p.phase = 'pull'; p.t = 0; } }
         else {
           if (S.mode === 'tool') { endTool(true); }
           if (p.t < 0.05) { A.play('snort', { vol: 0.5, rate: 1.2 }); }
           const k = p.t < 0.25 ? p.t / 0.25 : Math.max(0, 1 - (p.t - 0.25) / 0.55);
-          v.ox = Math.sin(p.t * 40) * 6 * k; v.oy = -70 * k; v.orot = Math.sin(p.t * 25) * 0.08 * k;
+          const sh = S.save.calm ? 0 : 1; v.ox = Math.sin(p.t * 40) * 6 * k * sh; v.oy = -70 * k; v.orot = Math.sin(p.t * 25) * 0.08 * k * sh;
           if (p.t > 0.8) { S.pull = null; v.ox = v.oy = v.orot = 0; }
         }
       }
@@ -1201,13 +1064,12 @@
       S.statsT -= dt;
       if (S.statsT <= 0 && (S.statsDirty || S.hoof.changed)) { S.statsT = 0.5; S.statsDirty = false; S.hoof.changed = false; S.stats = S.hoof.stats(); renderTasks(); suggestNext(); }
       else if (S.hoof.sp.lobes && S.statsT <= 0) { S.statsT = 0.25; renderTasks(); }
-      } // !care
     }
     // 品質自動調整
     S.fpsAcc += dt; S.fpsN++;
     if (S.fpsAcc > 2) {
       const avg = S.fpsAcc / S.fpsN;
-      if (avg > 0.024 && S.quality < 2 && S.phase === 'work') { S.quality++; P.max = [600, 320, 160][S.quality]; resize(); }
+      if (avg > 0.024 && S.quality < 2 && (S.phase === 'work' || S.phase === 'shoe')) { S.quality++; P.max = [600, 320, 160][S.quality]; HM.ShoeStage.setQuality(S.quality); resize(); }
       S.fpsAcc = 0; S.fpsN = 0; S.avgFrame = avg;
     }
   }
@@ -1217,7 +1079,7 @@
     const tk = TASKS.find(t => t.key === cur.task);
     if (st[cur.task] >= tk.th && !S.suggested[cur.task]) {
       S.suggested[cur.task] = 1;
-      const order = ['pick', 'knife', 'nipper', 'rasp', 'oil'];
+      const order = ['pick', 'brush', 'knife', 'nipper', 'rasp', 'oil'];
       const next = order.map(id => TOOLS.find(t => t.id === id)).find(t => st[t.task] < TASKS.find(x => x.key === t.task).th);
       A.play('ding', { vol: 0.5 });
       const el = $('suggest');
@@ -1240,7 +1102,7 @@
   function draw() {
     const q = [1, 0.8, 0.62][S.quality], k = dpr * q;
     fxc.setTransform(1, 0, 0, 1, 0, 0); fxc.clearRect(0, 0, fx.width, fx.height);
-    if (!S.hoof || S.screen === 'title' || S.screen === 'shop' || S.screen === 'zukan' || S.screen === 'result') {
+    if (!S.hoof || S.screen === 'title' || S.screen === 'shop' || S.screen === 'zukan' || S.screen === 'shelf' || S.screen === 'result') {
       if (S.screen === 'title' && S.demo) { // タイトル背景の蹄
         const rect = S.hoof && S.hoof.flush(); if (rect) R.upload(rect);
       }
@@ -1249,29 +1111,29 @@
       fxc.setTransform(k, 0, 0, k, 0, 0); P.draw(fxc);
       return;
     }
+    if (S.phase === 'shoe') { R.draw({ hidden: true }); drawUnderCached(viewForDraw(), k, false); fxc.setTransform(k, 0, 0, k, 0, 0); HM.ShoeStage.draw(fxc); return; }
     const tF = performance.now();
     const rect = S.hoof.flush();
     if (rect) R.upload(rect);
     if (HM.perf) HM.perf.flush = (HM.perf.flush || 0) + performance.now() - tF;
     const vd = viewForDraw();
-    if (S.care && S.phase === 'lift') { drawLift(k); return; }
     if (S.sideView || S.phase === 'inspectSide') {
       R.draw({ hidden: true });
       drawUnderCached(vd, k, false);
       fxc.setTransform(k, 0, 0, k, 0, 0);
       const info = S.sideView && S.sideInfo ? S.sideInfo : (S.sideInfo0 || (S.sideInfo0 = sideInfo()));
       FX.drawSide(fxc, cssW, cssH, S.phase === 'inspectSide' ? Object.assign({}, info, { gy: 0.42 }) : info, S.view.time);
-      if (S.sideView) { fxc.fillStyle = 'rgba(242,230,207,0.8)'; fxc.font = '13px sans-serif'; fxc.textAlign = 'center'; fxc.fillText(L('側面ビュー：蹄輪と伸びを確認（「底面」で戻る）', 'Side view: check the rings and growth (Bottom to go back)'), cssW / 2, cssH - 130); }
+      if (S.sideView) { fxc.fillStyle = 'rgba(242,230,207,0.8)'; fxc.font = '13px sans-serif'; fxc.textAlign = 'center'; fxc.fillText(L('側面ビュー：蹄輪と伸びを確認（「底面」で戻る）', 'Side view: check the rings and growth (Bottom to go back)'), cssW / 2, landscape() ? cssH - 20 : cssH - 130); }
       P.draw(fxc);
       return;
     }
     drawUnderCached(vd, k, true);
     R.draw(vd);
     fxc.setTransform(k, 0, 0, k, 0, 0);
-    if (S.zoom < 1.5 && S.phase !== 'admire') FX.drawHoldingGlove(fxc, vd, S.hoof);
-    if (S.care && S.clean) S.clean.draw(fxc, (x, y) => toScreen(x, y), S.view.scale, S.view.time);
+    if (S.zoom < 1.5) FX.drawHoldingGlove(fxc, vd, S.hoof);
+    if (S.clean) S.clean.draw(fxc, (x, y) => toScreen(x, y), S.view.scale, S.view.time);
     // 目標形のガイド
-    const showGuide = !S.care && (S.phase === 'flip' || S.tool === 'nipper' || S.tool === 'rasp' || (S.phase === 'work' && S.t < 2.5));
+    const showGuide = (S.phase === 'flip' || S.tool === 'nipper' || S.tool === 'rasp' || (S.phase === 'work' && S.t < 2.5));
     if (showGuide) drawGuide(fxc, S.phase === 'flip' || S.t < 2.5 ? 0.9 : 0.5);
     P.draw(fxc);
     // 道具
@@ -1284,18 +1146,17 @@
         else if (S.tool === 'knife') ang = Math.PI * 0.85;
         else if (S.tool === 'rasp' && st && st.dir) ang = Math.atan2(st.dir[1], st.dir[0]);
         else if (S.tool === 'nipper') { const g = toGrid(pt.x, pt.y), h = S.hoof; const d = h.digits[Math.max(0, h.lobeAt(g.x, g.y))] || h.digits[0]; const sc = toScreen(d.cx, d.cy); ang = Math.atan2(pt.y - sc.y, pt.x - sc.x); }
-        else if (S.tool === 'pick') ang = -0.3;
-        else if (S.tool === 'cpick') ang = st && st.dir ? Math.atan2(st.dir[1], st.dir[0]) - 2.2 : -0.3; // 先端が進む方向を向く
+        else if (S.tool === 'pick') ang = st && st.dir ? Math.atan2(st.dir[1], st.dir[0]) - 2.2 : -0.3; // 先端が進む方向を向く
         else if (S.tool === 'brush') ang = st && st.dir ? Math.atan2(st.dir[1], st.dir[0]) - Math.PI / 2 : 0;
         S.toolAng = S.toolAng == null ? ang : S.toolAng + angD(ang, S.toolAng) * 0.25;
         // 接点リング
         fxc.strokeStyle = 'rgba(255,240,210,0.55)'; fxc.lineWidth = 1.2;
-        const rr = { pick: 8, knife: 10, nipper: 9, rasp: 22, oil: 17, water: 20, cpick: 5, brush: 17 }[S.tool] * S.view.scale * HM.RES;
+        const rr = { pick: 7, knife: 10, nipper: 9, rasp: 22, oil: 17, water: 20, brush: 19 }[S.tool] * S.view.scale * HM.RES;
         fxc.beginPath(); fxc.arc(pt.x, pt.y, rr, 0, TAU); fxc.stroke();
-        if (S.tool === 'cpick') { fxc.fillStyle = 'rgba(255,240,210,0.8)'; fxc.beginPath(); fxc.arc(pt.x, pt.y, 1.8, 0, TAU); fxc.fill(); }
-        if (S.care && st && S.detailOn) { fxc.strokeStyle = 'rgba(255,220,140,0.8)'; fxc.lineWidth = 2; fxc.beginPath(); fxc.arc(pt.x, pt.y, rr + 6 + Math.sin(S.view.time * 12) * 2, 0, TAU); fxc.stroke(); }
+        if (S.tool === 'pick') { fxc.fillStyle = 'rgba(255,240,210,0.8)'; fxc.beginPath(); fxc.arc(pt.x, pt.y, 1.8, 0, TAU); fxc.fill(); }
+        if (st && st.tool === 'pick' && S.detailOn) { fxc.strokeStyle = 'rgba(255,220,140,0.8)'; fxc.lineWidth = 2; fxc.beginPath(); fxc.arc(pt.x, pt.y, rr + 6 + Math.sin(S.view.time * 12) * 2, 0, TAU); fxc.stroke(); }
         if (S.tool === 'nipper') drawNipGauge(fxc, pt);
-        FX.drawTool(fxc, S.tool === 'cpick' ? 'pick' : S.tool, pt.x, pt.y, S.toolAng, { charge: S.nip ? S.nip.charge : 0, scale: 0.9, wob: st && st.speed ? Math.min(1, st.speed / 900) : 0 });
+        FX.drawTool(fxc, S.tool, pt.x, pt.y, S.toolAng, { charge: S.nip ? S.nip.charge : 0, scale: 0.9, wob: st && st.speed ? Math.min(1, st.speed / 900) : 0 });
       }
     }
   }
@@ -1384,6 +1245,7 @@
     A.setForceMute('sdk', Platform.sdkMuted); // CrazyGames のミュート設定に従う
     Platform.onMuteSetting((m) => A.setForceMute('sdk', m));
     setupCanvases();
+    HM.ShoeStage.init($('three'), { hint: setHint, float: floatText, vib, task: renderTasks, calm: () => !!S.save.calm, horse: () => S.horse });
     buildToolbar();
     bindUI();
     setupInput();
@@ -1397,14 +1259,13 @@
     setScreen('title');
     requestAnimationFrame(frame);
     HM.ready = true;
-    if (HM.qs.get('care')) { startCare({ pattern: HM.qs.get('pattern'), seed: +(HM.qs.get('seed') || 0) || undefined }); return; }
     const sp = HM.qs.get('species');
     if (sp && HM.SPECIES[sp]) { startHorse({ species: sp, seed: +(HM.qs.get('seed') || 12345) }); if (HM.qs.get('skip')) beginWork(); }
   }
 
   // テスト用フック（自動検証で使用）
   HM.G = {
-    S, startHorse, beginWork, finishHoof, nextHoof, selectTool, toGrid, toScreen, showResult, makeShareImage, makeOgImage, toggleSide, R: () => R, startCare, liftDone, finishCare, showCareResult,
+    S, startHorse, beginWork, finishHoof, nextHoof, selectTool, toGrid, toScreen, showResult, makeShareImage, makeOgImage, toggleSide, R: () => R, beginShoe, shoeDone, renderShelf,
     stroke(tool, pts, opt) { // 画面座標の点列でドラッグを再現
       selectTool(tool);
       const p0 = pts[0];
