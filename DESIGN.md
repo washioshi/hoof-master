@@ -54,3 +54,6 @@
 
 ## 6. 音
 すべて起動時にJSで合成した AudioBuffer。RMS を実測して SE=-20dBFS、BGM=-26dBFS(−6dB)、環境音=-32dBFS に正規化。先頭無音はトリム。AudioContext は起動時生成、touchend/click/pointerup で resume。
+
+## 7. 蹄鉄外し（2026-12-02 追加）
+3D の座標は蹄底面が XY、+Z が蹄底の向き。蹄鉄は断面の帯を外周に沿って掃引したメッシュで、踵ほど大きく持ち上がる式（`bend`）で毎フレーム変形する。蹄底は Hoof の t0/t1（色・法線・艶・発光）と高さをそのまま使う。判断の理由は `decisions.md`、手順の根拠は `docs/research.md`。
