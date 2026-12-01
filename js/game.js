@@ -64,7 +64,7 @@
     S.underKey = null;
     cssW = window.innerWidth; cssH = window.innerHeight;
     dpr = Math.min(2, window.devicePixelRatio || 1);
-    const q = [1, 0.8, 0.62][S.quality];
+    const q = [1, 0.8, 0.62, 0.5][S.quality];
     const bgKey = cssW + 'x' + cssH + '@' + dpr;
     for (const [cv, k] of [[bg, 1], [under, q], [fx, q]]) {
       if (cv === bg && S.bgKey === bgKey) continue; // 品質切替だけなら背景は描き直さない
@@ -214,7 +214,7 @@
   // 蹄の生成は重いので、先に「準備中」を描いてから作る（固まって見えないように）
   function startHoof() {
     S.phase = 'none'; show('loading', true);
-    clearTimeout(S.loadT); S.loadT = setTimeout(() => { try { startHoofNow(); } catch (e) { reportError(e); setScreen('title'); } show('loading', false); }, 50);
+    clearTimeout(S.loadT); S.loadT = setTimeout(() => { try { startHoofNow(); } catch (e) { reportError(e); setScreen('title'); } show('loading', false); S.fpsHold = 1.5; }, 50);
   }
   function startHoofNow() {
     const spec = S.horse.hooves[S.hoofIdx];
@@ -1014,9 +1014,9 @@
   // ---------- メインループ ----------
   let last = 0;
   function frame(ts) {
-    const dt = Math.min(0.05, (ts - (last || ts)) / 1000); last = ts;
+    const rdt = (ts - (last || ts)) / 1000, dt = Math.min(0.05, rdt); last = ts;
     const t0 = performance.now();
-    try { update(dt, dt); draw(dt); } catch (e) { reportError(e); }
+    try { update(dt, rdt); draw(dt); } catch (e) { reportError(e); }
     const pm = HM.perf || (HM.perf = { n: 0, sum: 0, max: 0, slow: 0 }); const ms = performance.now() - t0; pm.n++; pm.sum += ms; if (ms > pm.max) pm.max = ms; if (ms > 16) pm.slow++;
     requestAnimationFrame(frame);
   }
@@ -1035,7 +1035,7 @@
       if (S.flip >= 1) { $('gl').style.opacity = 1; S.view.rot = 0; S.view.scale = S.fit; enterWorkPhase(); }
     }
     if (S.clean) S.clean.update(dt);
-    if (S.phase === 'shoe' && S.screen === 'work') HM.ShoeStage.update(rdt || dt);
+    if (S.phase === 'shoe' && S.screen === 'work') HM.ShoeStage.update(Math.min(0.1, rdt));
     if (S.phase === 'work' && S.screen === 'work') {
       S.t += dt;
       S.hoof.update(dt);
@@ -1066,10 +1066,11 @@
       else if (S.hoof.sp.lobes && S.statsT <= 0) { S.statsT = 0.25; renderTasks(); }
     }
     // 品質自動調整
-    S.fpsAcc += dt; S.fpsN++;
-    if (S.fpsAcc > 2) {
+    if (S.fpsHold > 0) { S.fpsHold -= dt; S.fpsAcc = 0; S.fpsN = 0; } // 読み込み直後の引っかかりは数えない
+    S.fpsAcc += Math.min(0.25, rdt); S.fpsN++; // 実時間で測る（遅い端末ほど早く反応させる）
+    if (S.fpsAcc > 1.2) {
       const avg = S.fpsAcc / S.fpsN;
-      if (avg > 0.024 && S.quality < 2 && (S.phase === 'work' || S.phase === 'shoe')) { S.quality++; P.max = [600, 320, 160][S.quality]; HM.ShoeStage.setQuality(S.quality); resize(); }
+      if (avg > 0.024 && S.quality < 3 && (S.phase === 'work' || S.phase === 'shoe')) { S.quality = Math.min(3, S.quality + (avg > 0.06 ? 2 : 1)); P.max = [600, 320, 160, 100][S.quality]; HM.ShoeStage.setQuality(S.quality); resize(); }
       S.fpsAcc = 0; S.fpsN = 0; S.avgFrame = avg;
     }
   }
@@ -1100,7 +1101,7 @@
     if (show) { underc.setTransform(k, 0, 0, k, 0, 0); FX.drawUnder(underc, vd, S.hoof, leg); }
   }
   function draw() {
-    const q = [1, 0.8, 0.62][S.quality], k = dpr * q;
+    const q = [1, 0.8, 0.62, 0.5][S.quality], k = dpr * q;
     fxc.setTransform(1, 0, 0, 1, 0, 0); fxc.clearRect(0, 0, fx.width, fx.height);
     if (!S.hoof || S.screen === 'title' || S.screen === 'shop' || S.screen === 'zukan' || S.screen === 'shelf' || S.screen === 'result') {
       if (S.screen === 'title' && S.demo) { // タイトル背景の蹄

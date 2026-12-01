@@ -80,13 +80,13 @@
 
   // ---------- 蹄鉄メッシュ ----------
   // out(th) → 外周の点 [x,y]
-  function buildShoe(s, out) {
+  function buildShoe(s, out, webK) {
     const N = 100, th = [], O = [], I = [];
     for (let k = 0; k <= N; k++) { const a = (k / N * 2 - 1) * HEEL; th.push(a); O.push(out(a)); }
     for (let k = 0; k <= N; k++) { // 内側の輪郭：法線方向へ鉄の幅だけ内へ
       const a = O[Math.max(0, k - 1)], b = O[Math.min(N, k + 1)]; let tx = b[0] - a[0], ty = b[1] - a[1]; const l = Math.hypot(tx, ty) || 1; tx /= l; ty /= l;
       let nx = -ty, ny = tx; if (nx * O[k][0] + ny * O[k][1] > 0) { nx = -nx; ny = -ny; }
-      const u = Math.abs(k / N * 2 - 1), w = WEB * (1.06 - 0.2 * u) * (u > 0.93 ? Math.sqrt(Math.max(0.05, 1 - Math.pow((u - 0.93) / 0.075, 2))) : 1);
+      const u = Math.abs(k / N * 2 - 1), w = WEB * (webK || 1) * (1.06 - 0.2 * u) * (u > 0.93 ? Math.sqrt(Math.max(0.05, 1 - Math.pow((u - 0.93) / 0.075, 2))) : 1);
       I.push([O[k][0] + nx * w, O[k][1] + ny * w]);
     }
     const r = HM.rng((s.seed ^ 0x51) >>> 0), wp = [r() * 6, r() * 6];
@@ -125,6 +125,29 @@
     const dx = Math.sin(th), dy = Math.cos(th), n = 2.4; let r = 1 / Math.pow(Math.pow(Math.abs(dx) / s.ax, n) + Math.pow(Math.abs(dy) / s.ay, n), 1 / n);
     if (dy < 0) r *= 1 - 0.1 * dy * dy; r *= 1 + s.asym * dx * (dy > 0 ? 1 : 0.5); return [dx * r * s.size, -dy * r * s.size];
   };
+  // ケルベロス：指ごとの3つの蹄鉄を1つにまとめる（ud: 指の並び、R0=1 の座標）
+  function triOuts(size) {
+    const base = genericOut({ ax: 0.8, ay: 1, asym: 0, size: 1 }), my = -0.32 / 3;
+    return [-1, 0, 1].map(k => (th) => { const p = base(th), u = p[0] * 0.5, v = -p[1] * 0.5, c = Math.cos(k * 0.34), n = Math.sin(k * 0.34); return [(k * 0.86 + u * c - v * n) * size, -((-Math.abs(k) * 0.16 - my) + u * n + v * c) * size]; });
+  }
+  function buildTri(s, size) {
+    const parts = triOuts(size).map((f) => { // buildShoe は中心まわりの輪郭を想定するので、各指の中心へ寄せて作る
+      let mx = 0, my = 0; for (let k = 0; k < 24; k++) { const p = f(k / 24 * TAU); mx += p[0] / 24; my += p[1] / 24; }
+      const b = buildShoe(s, (th) => { const p = f(th); return [p[0] - mx, p[1] - my]; }, 0.62); for (let i = 0; i < b.rest.length; i += 3) { b.rest[i] += mx; b.rest[i + 1] += my; }
+      return Object.assign(b, { mx, my });
+    });
+    const n = parts.reduce((a, p) => a + p.rest.length, 0), rest = new Float32Array(n), uv = new Float32Array(n / 3 * 2), idx = []; let o = 0;
+    parts.forEach(p => { rest.set(p.rest, o); uv.set(p.g.attributes.uv.array, o / 3 * 2); for (const i of p.g.index.array) idx.push(i + o / 3); o += p.rest.length; p.g.dispose(); });
+    let y0 = 9, y1 = -9; for (let i = 1; i < n; i += 3) { y0 = Math.min(y0, rest[i]); y1 = Math.max(y1, rest[i]); }
+    const uOf = (x, y) => (x < 0 ? -1 : 1) * clamp((y - y0) / (y1 - y0), 0, 1), u = new Float32Array(n / 3); for (let i = 0; i < u.length; i++) u[i] = uOf(rest[i * 3], rest[i * 3 + 1]);
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(rest.slice(), 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
+    const loc = (d, t, q) => { const p = parts[d].at(t, q); return [p[0] + parts[d].mx, p[1] + parts[d].my]; };
+    const at = (t, q) => { const f = clamp((t + 1) / 2 * 3, 0, 2.999), d = Math.floor(f); return loc(d, (f - d) * 2 - 1, q); };
+    // 外周の方向 th に一番近い、鉄の中央線上の点（釘の位置）
+    const near = (th) => { let best = null, bd = 9; for (let d = 0; d < 3; d++) for (let k = -40; k <= 40; k++) { const p = loc(d, k / 42, 0.66), e = Math.abs(Math.atan2(p[0], -p[1]) - th) - Math.hypot(p[0], p[1]) * 0.35; if (e < bd) { bd = e; best = p; } } return best; };
+    return { g, rest, u, at, near, uOf, bars: [[loc(0, 0.3, 0.8), loc(1, -0.3, 0.8)], [loc(1, 0.3, 0.8), loc(2, -0.3, 0.8)]] };
+  }
+  function barMesh(b, mat) { const [p, q] = b, m = new THREE.Mesh(new THREE.BoxGeometry(Math.hypot(q[0] - p[0], q[1] - p[1]) + 0.08, 0.11, 0.06), mat); m.position.set((p[0] + q[0]) / 2, (p[1] + q[1]) / 2, 0.045); m.rotation.z = Math.atan2(q[1] - p[1], q[0] - p[0]); m.castShadow = true; return m; }
   function nailHead(mat) { // 角錐台の釘頭＋軸
     const g = new THREE.Group();
     const h = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.022, 0.05, 4), mat); h.rotation.x = Math.PI / 2; h.position.z = 0.012; h.rotation.y = Math.PI / 4; h.scale.x = 1.35; g.add(h);
@@ -157,7 +180,7 @@
       this.root = new THREE.Group(); this.scene.add(this.root);
       this.cp = new V3(0, -4, 4); this.ct = new V3(); this.tp = new V3(0, -4, 4); this.tt = new V3(); this.quality = 0; this.calm = false; this.time = 0; this.shake = 0;
     }
-    resize(w, h, dpr) { this.w = w; this.h = h; const k = [1, 0.8, 0.62][this.quality]; this.r.setPixelRatio(Math.min(2, dpr) * k); this.r.setSize(w, h, false); this.canvas.style.width = w + 'px'; this.canvas.style.height = h + 'px'; this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); }
+    resize(w, h, dpr) { this.w = w; this.h = h; const k = [1, 0.78, 0.5, 0.36][this.quality]; this.r.setPixelRatio(Math.max(0.5, Math.min(2, dpr) * k)); this.r.setSize(w, h, false); this.canvas.style.width = w + 'px'; this.canvas.style.height = h + 'px'; this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); }
     setQuality(q) { this.quality = q; this.r.shadowMap.enabled = q < 2; this.key.castShadow = q < 2; this.resize(this.w, this.h, window.devicePixelRatio || 1); }
 
     floor() {
@@ -211,7 +234,7 @@
       this.sparks = new THREE.Points(sg, new THREE.PointsMaterial({ map: this.pts.material.map, size: 0.07, transparent: true, depthWrite: false, vertexColors: true, blending: THREE.AdditiveBlending })); this.sparks.frustumCulled = false; this.Sk = []; for (let k = 0; k < 60; k++) this.Sk.push({ life: 0 }); this.si = 0; this.scene.add(this.sparks);
     }
     chunk(p, n, col, size, sp, dir) {
-      n = Math.round(n * [1, 0.6, 0.35][this.quality]); const c = new THREE.Color();
+      n = Math.round(n * [1, 0.6, 0.35, 0.2][this.quality]); const c = new THREE.Color();
       for (let k = 0; k < n; k++) {
         const d = this.D[this.di], i = this.di; this.di = (this.di + 1) % this.DN; const a = Math.random() * TAU, s = sp * (0.3 + Math.random());
         d.p = new V3(p.x + (Math.random() - 0.5) * 0.15, p.y + (Math.random() - 0.5) * 0.15, p.z); d.v = new V3(Math.cos(a) * s, Math.sin(a) * s, sp * (0.4 + Math.random() * 0.9)); if (dir) d.v.addScaledVector(dir, sp);
@@ -221,11 +244,11 @@
       this.deb.instanceColor.needsUpdate = true;
     }
     dust(p, n, col, spread) {
-      n = Math.round(n * [1, 0.6, 0.35][this.quality]);
+      n = Math.round(n * [1, 0.6, 0.35, 0.2][this.quality]);
       for (let k = 0; k < n; k++) { const d = this.P[this.pi]; this.pi = (this.pi + 1) % this.PN; const a = Math.random() * TAU, s = spread * Math.random(); d.p = new V3(p.x + Math.cos(a) * s * 0.4, p.y + Math.sin(a) * s * 0.4, p.z); d.v = new V3(Math.cos(a) * s, Math.sin(a) * s, 0.15 + Math.random() * 0.5); d.life = d.max = 0.7 + Math.random() * 1.3; d.col = col; d.a = 0.12 + Math.random() * 0.2; }
     }
     spark(p, n, col) {
-      n = Math.round(n * [1, 0.7, 0.4][this.quality]);
+      n = Math.round(n * [1, 0.7, 0.4, 0.3][this.quality]);
       for (let k = 0; k < n; k++) { const d = this.Sk[this.si]; this.si = (this.si + 1) % 60; const a = Math.random() * TAU, s = 0.8 + Math.random() * 2; d.p = p.clone(); d.v = new V3(Math.cos(a) * s, Math.sin(a) * s, 0.4 + Math.random() * 2); d.life = d.max = 0.25 + Math.random() * 0.4; d.col = col || [1, 0.72, 0.32]; }
     }
 
@@ -237,12 +260,13 @@
       let sum = 0, n = 0; for (let i = 0; i < hoof.N; i += 7) if (hoof.reg[i] === HM.R.WALL && hoof.cov0[i] > 0.9 && !hoof.flare[i]) { sum += hoof.top[i] + hoof.ex[i]; n++; } this.hw = n ? sum / n : 0.7;
       this.out = (th) => { const r = o.r(th) * S * 0.995; return [Math.sin(th) * r, -Math.cos(th) * r]; };
       this.buildSole(); this.buildWall(coat);
-      const sh = this.shoe = buildShoe(spec, this.out); this.mat = shoeMaterial(spec);
+      const tri = hoof.digits.length > 1, sh = this.shoe = tri ? buildTri(spec, this.sizeK = hoof.spec.size) : buildShoe(spec, this.out); this.mat = shoeMaterial(spec);
       this.grp = new THREE.Group(); this.mesh = new THREE.Mesh(sh.g, this.mat); this.mesh.castShadow = this.mesh.receiveShadow = true; this.mesh.frustumCulled = false; this.grp.add(this.mesh);
       const nm = this.nailMat = spec.type === 'lava' || spec.type === 'ice' ? this.mat : new THREE.MeshStandardMaterial({ color: spec.type === 'gold' ? 0xffd27a : spec.rust > 0.6 ? 0xa58468 : 0xc9c8c5, metalness: 0.95, roughness: 0.35 + spec.rust * 0.3 });
       this.nails = []; this.holes = [];
+      if (tri) sh.bars.forEach(b => { const m = barMesh(b, this.mat); m.userData.rest = m.position.clone(); m.userData.u = sh.uOf(m.position.x, m.position.y); this.grp.add(m); this.holes.push(m); });
       spec.th.forEach((t, k) => {
-        const u = t / HEEL, p = sh.at(u, 0.66), z = THK * 0.5; const g = nailHead(nm); g.userData.rest = new V3(p[0], p[1], z + 0.004); g.userData.u = u; g.position.copy(g.userData.rest); g.rotation.z = -t; g.children.forEach(m => { m.castShadow = true; }); this.grp.add(g); this.nails.push(g);
+        const p = tri ? sh.near(t) : sh.at(t / HEEL, 0.66), u = tri ? sh.uOf(p[0], p[1]) : t / HEEL, z = THK * 0.5; const g = nailHead(nm); g.userData.rest = new V3(p[0], p[1], z + 0.004); g.userData.u = u; g.position.copy(g.userData.rest); g.rotation.z = -t; g.children.forEach(m => { m.castShadow = true; }); this.grp.add(g); this.nails.push(g);
         const hl = holeMesh(); hl.userData.rest = new V3(p[0], p[1], THK * 0.47); hl.userData.u = u; hl.rotation.z = -t; this.grp.add(hl); this.holes.push(hl);
       });
       this.root.add(this.grp); this.buildClinches(); this.deform(0, 0, 0, 0, 0);
@@ -423,8 +447,9 @@
       const sc = new THREE.Scene(); sc.environment = makeEnv(r); const l = new THREE.DirectionalLight(0xffe0b8, 1.6); l.position.set(-2, -1.5, 3); sc.add(l); const cam = new THREE.PerspectiveCamera(30, 1, 0.1, 20); cam.up.set(0, 1, 0); cam.position.set(0, -1.5, 3.9); cam.lookAt(0, 0, 0); thumb = { cv, r, sc, cam };
     }
     const { cv, r, sc, cam } = thumb; r.setSize(size, size, false);
-    const full = Object.assign({ th: [], asym: 0, pack: 0.6, warp: 0 }, s), b = buildShoe(full, genericOut(Object.assign({}, full, { size: 0.88 + 0.12 * (full.size || 1) }))), mat = shoeMaterial(full, size < 200), g = new THREE.Group();
-    g.add(new THREE.Mesh(b.g, mat)); full.th.forEach(t => { const p = b.at(t / HEEL, 0.66), m = holeMesh(); m.position.set(p[0], p[1], THK * 0.47); m.rotation.z = -t; g.add(m); });
+    const full = Object.assign({ th: [], asym: 0, pack: 0.6, warp: 0 }, s), tri = full.sp === 'cerberus', b = tri ? buildTri(full, 0.78) : buildShoe(full, genericOut(Object.assign({}, full, { size: 0.88 + 0.12 * (full.size || 1) }))), mat = shoeMaterial(full, size < 200), g = new THREE.Group();
+    g.add(new THREE.Mesh(b.g, mat)); if (tri) b.bars.forEach(q => g.add(barMesh(q, mat)));
+    full.th.forEach(t => { const p = tri ? b.near(t) : b.at(t / HEEL, 0.66), m = holeMesh(); m.position.set(p[0], p[1], THK * 0.47); m.rotation.z = -t; g.add(m); });
     g.rotation.z = Math.PI + (ang || 0); sc.add(g); r.render(sc, cam);
     const out = document.createElement('canvas'); out.width = out.height = size; out.getContext('2d').drawImage(cv, 0, 0);
     sc.remove(g); b.g.dispose();[mat.map, mat.roughnessMap, mat.normalMap, mat.emissiveMap].forEach(t => t && t.dispose()); mat.dispose(); return out;

@@ -23,6 +23,7 @@
     const L0 = Math.ceil(n / 2), R0 = n - L0;
     const side = (m, sg) => { for (let k = 0; k < m; k++) s.th.push(sg * (0.52 + (m > 1 ? k / (m - 1) : 0) * 1.0)); };
     side(L0, -1); side(R0, 1);
+    if (hv.sp.lobes) s.th = [-0.2, -1.0, -1.32, -1.64, 0.2, 1.0, 1.32, 1.64].slice(0, n); // 指の外周にだけ打つ（指の谷間を避ける）
     for (let k = 0; k < n; k++) s.bends.push(tutorial ? 0.1 : r.range(d.bend[0], d.bend[1]));
     s.hold = tutorial ? 0.15 : clamp(ty.hold + s.rust * 0.14 + s.warp * 0.12 + r.range(-0.08, 0.08), 0.1, 1);
     s.brittle = tutorial ? 0 : clamp(d.brittle + r.range(-0.12, 0.15), 0, 1);
@@ -170,7 +171,7 @@
         const i = y * W + x; if (hoof.cov0[i] > 0.5) { edge[k] = r; if (!hoof.flare[i]) inR[k] = r; }
       }
     }
-    const win = hoof.digits.length > 1 ? 20 : 3;
+    const win = 3;
     const sm = (a, w) => a.map((_, k) => { let s = 0; for (let j = -w; j <= w; j++) s += a[(k + j + n) % n]; return s / (2 * w + 1); });
     const A = sm(inR, win), B = sm(edge, 1);
     const at = (a) => (th) => { let u = (th + Math.PI) / (Math.PI * 2) * n; u = (u % n + n) % n; const i = Math.floor(u), f = u - i; return a[i] * (1 - f) + a[(i + 1) % n] * f; };
@@ -180,6 +181,7 @@
     const o = hoof.shoeOut || (hoof.shoeOut = HM.shoeOutline(hoof)), r = o.r(th) * k;
     return { x: o.cx + Math.sin(th) * r, y: o.cy + Math.cos(th) * r };
   };
+  HM.shoeNailK = (hoof) => hoof.digits.length > 1 ? 0.965 : 0.925; // 釘穴の位置（外周に対する比）
   HM.shoePrint = function (hoof, shoe) {
     const R = HM.R, K = hoof.K, nz = new HM.Noise(shoe.seed + 5);
     for (let i = 0; i < hoof.N; i++) {
@@ -190,7 +192,7 @@
       const c = [128, 70, 34]; for (let j = 0; j < 3; j++) hoof.colOld[o + j] = hoof.colOld[o + j] * (1.12 - 0.12 * n) * (1 - k) + c[j] * k;
     }
     shoe.th.forEach(th => {
-      const p = HM.shoePoint(hoof, th, 0.925), rr = 3.1 * K;
+      const p = HM.shoePoint(hoof, th, HM.shoeNailK(hoof)), rr = 3.1 * K;
       for (let y = Math.floor(p.y - rr); y <= p.y + rr; y++) for (let x = Math.floor(p.x - rr); x <= p.x + rr; x++) {
         const d = Math.hypot(x - p.x, y - p.y); if (d > rr) continue;
         const i = y * hoof.W + x; if (!(hoof.cov0[i] > 0)) continue;

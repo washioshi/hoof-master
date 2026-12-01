@@ -171,6 +171,9 @@ async function special() {
   const e = await errsOf(p); ok(e.length === 0, 'エラーなし ' + e.slice(0, 2));
   const mem = []; for (let k = 0; k < 6; k++) { await prep('draft', 14); mem.push(await p.evaluate(() => { const m = HM.ShoeStage.d3.r.info.memory; return m.geometries + m.textures; })); }
   ok(Math.max(...mem.slice(1)) - mem[1] <= 2, 'GPU 資源が増え続けない ' + mem.join(' '));
+  const mix = await p.evaluate(async () => { const A = HM.audio, sr = A.ctx.sampleRate, o = new OfflineAudioContext(2, sr * 1.5, sr), w = o.createWaveShaper(); w.curve = A.clipCurve(); w.connect(o.destination); [['peri', 1, 1, 0], ['goto', 1, 0.95, 0], ['giri', 0.6, 1.25, 0], ['za', 0.9, 0.85, 0.07], ['kan', 0.4, 0.62, 0.02], ['karan', 1, 1, 0.1]].forEach(([n, v, r, d]) => { const s = o.createBufferSource(), g = o.createGain(); s.buffer = A.buf[n]; s.playbackRate.value = r; g.gain.value = v; s.connect(g); g.connect(w); s.start(0.05 + d); }); const b = await o.startRendering(); let m = 0; for (let k = 0; k < 2; k++) for (const v of b.getChannelData(k)) m = Math.max(m, Math.abs(v)); return m; });
+  ok(mix < 1, '外れる瞬間の音が重なっても割れない（ピーク ' + mix.toFixed(2) + '）');
+  ok(await p.evaluate(() => { const h = HM.makeHorse(11, 'cerberus').hooves[0], H = new HM.Hoof(h, {}), s = HM.makeShoe(h, 'ice'); return s.th.every(t => { const q = HM.shoePoint(H, t, HM.shoeNailK(H)); return H.cov0[Math.round(q.y) * H.W + Math.round(q.x)] > 0.5 && [HM.R.WALL, HM.R.WL].includes(H.reg[Math.round(q.y) * H.W + Math.round(q.x)]); }); }), 'ケルベロスの釘穴が指の蹄壁にある');
   const ms = await p.evaluate(() => { const f = HM.makeHorse(14, 'draft').hooves[0], a = performance.now(), h = new HM.Hoof(f, {}), b = performance.now(), s = HM.makeShoe(f, 'iron'); HM.ShoeStage.prepare(h, s, '#664422'); return [b - a, performance.now() - b].map(Math.round); });
   console.log('      生成時間 蹄モデル/3D(ms): ' + ms);
   await prep('unicorn', 3); await tap(p, '#inspGo'); await sleep(p, 1500); await tap(p, '#btnMenu');
@@ -199,6 +202,8 @@ async function perf() {
     const m = () => p.evaluate(() => new Promise(r => { let n = 0, mx = 0; const t0 = performance.now(); let l = t0; const f = (t) => { n++; mx = Math.max(mx, t - l); l = t; if (t - t0 > 3000) r({ fps: n / (t - t0) * 1000, mx, q: HM.state.quality }); else requestAnimationFrame(f); }; requestAnimationFrame(f); }));
     const a = await m(); await p.evaluate(() => { const l = HM.ShoeStage.logic; l.idx = l.s.nails; l.phase = 'peel'; l.lift = [1, 1]; l.q.fill(0.2); }); await sleep(p, 600);
     await p.evaluate(() => HM.ShoeStage.logic.pop()); const b = await m();
+    await p.setViewportSize({ width: h, height: w }); await sleep(p, 400); ok(await p.evaluate(() => Math.abs(HM.ShoeStage.d3.w - innerWidth) < 2 && Math.abs(HM.ShoeStage.d3.cam.aspect - innerWidth / innerHeight) < 0.02), '途中で端末を回転しても画面が合う');
+    ok(b.q === 0, '十分速い端末では画質を下げない（段階 ' + b.q + '）');
     ok(a.fps >= 30 && b.fps >= 30, `${w}x${h} クリンチ ${a.fps.toFixed(0)}fps / 外れる瞬間 ${b.fps.toFixed(0)}fps（最長 ${b.mx.toFixed(0)}ms・品質段階 ${b.q}）`); await p.context().close();
   }
 }

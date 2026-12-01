@@ -333,14 +333,19 @@
     });
   }
   // 基準：持続SE -27dBFS、瞬間的なSE（ピークが立つ）-31dBFS、BGM は SE 比 -6dB、環境音はさらに控えめ
-  const TARGET = { bgm: -33, ambient: -40, rasp: -29, pick: -29, scrape: -33, brushL: -31, pop: -31, tick: -34, crack1: -29, crack2: -29, crack3: -29, squelch1: -30, squelch2: -30, rustle: -31, snap: -32, thunk: -29, kan: -29, ki: -32, giri: -29, creak: -31, peri: -24, goto: -24, chin: -30, za: -29, karan: -29, hoofKnock: -29, nip: -31, clang: -32, crumble: -30, warn: -30, chime: -30, ding: -31, sparkle: -31, growl: -29, snort: -28 };
+  const TARGET = { bgm: -33, ambient: -40, rasp: -29, pick: -29, scrape: -33, brushL: -31, pop: -31, tick: -34, crack1: -29, crack2: -29, crack3: -29, squelch1: -30, squelch2: -30, rustle: -31, snap: -32, thunk: -29, kan: -29, ki: -32, giri: -29, creak: -31, peri: -26, goto: -25, chin: -30, za: -29, karan: -29, hoofKnock: -29, nip: -31, clang: -32, crumble: -30, warn: -30, chime: -30, ding: -31, sparkle: -31, growl: -29, snort: -28 };
   const SE_DEFAULT = -27;
 
+  A.clipCurve = function () { // |x|<=0.6 は素通し、それ以上だけ丸める
+    const n = 2049, c = new Float32Array(n); for (let i = 0; i < n; i++) { const x = i / (n - 1) * 2 - 1, a = Math.abs(x); c[i] = a <= 0.6 ? x : Math.sign(x) * (0.6 + 0.35 * Math.tanh((a - 0.6) / 0.35)); } return c;
+  };
   A.init = function () {
     if (!AC) return;
     try { A.ctx = new AC({ latencyHint: 'interactive' }); } catch (e) { try { A.ctx = new AC(); } catch (e2) { return; } }
     const ctx = A.ctx, sr = ctx.sampleRate;
-    A.master = ctx.createGain(); A.master.connect(ctx.destination); if (Object.keys(A.force || {}).some((k) => A.force[k])) A.master.gain.value = 0;
+    A.master = ctx.createGain();
+    // 重なっても割れないよう、最後に遅延ゼロのソフトクリップを通す（コンプレッサーは先読みで遅れるため使わない）
+    A.clip = ctx.createWaveShaper(); A.clip.curve = A.clipCurve(); A.master.connect(A.clip); A.clip.connect(ctx.destination); if (Object.keys(A.force || {}).some((k) => A.force[k])) A.master.gain.value = 0;
     A.seBus = ctx.createGain(); A.seBus.connect(A.master);
     A.bgmBus = ctx.createGain(); A.bgmBus.connect(A.master);
     A.ambBus = ctx.createGain(); A.ambBus.connect(A.master);
