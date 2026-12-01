@@ -5,30 +5,30 @@
   const A = HM.audio, FX = HM.FX;
   const TAU = Math.PI * 2;
   const TOOLS = [
-    { id: 'pick', name: 'ピック', task: 'clean', hint: '溝の泥をドラッグで掻き出そう' },
-    { id: 'knife', name: 'ナイフ', task: 'sole', hint: '白い古い層を削ぐ（V字の蛙は避ける）' },
-    { id: 'nipper', name: 'ニッパー', task: 'wallTask', hint: '外周を長押し→緑で離して切る' },
-    { id: 'rasp', name: 'ラスプ', task: 'rasp', hint: '外周を往復して平らに' },
-    { id: 'oil', name: 'オイル', task: 'oil', hint: '塗って艶を出す' },
-    { id: 'water', name: '水', task: null, hint: '熱い所を冷やす（すぐ再加熱）' },
+    { id: 'pick', name: L('ピック', "Pick"), task: 'clean', hint: L('溝の泥をドラッグで掻き出そう', "Drag to dig the mud out of the grooves") },
+    { id: 'knife', name: L('ナイフ', "Knife"), task: 'sole', hint: L('白い古い層を削ぐ（V字の蛙は避ける）', "Shave the old white layer (avoid the V-shaped frog)") },
+    { id: 'nipper', name: L('ニッパー', "Nippers"), task: 'wallTask', hint: L('外周を長押し→緑で離して切る', "Hold on the rim, release on green to cut") },
+    { id: 'rasp', name: L('ラスプ', "Rasp"), task: 'rasp', hint: L('外周を往復して平らに', "Rub back and forth along the rim to level it") },
+    { id: 'oil', name: L('オイル', "Oil"), task: 'oil', hint: L('塗って艶を出す', "Rub it in for a shine") },
+    { id: 'water', name: L('水', "Water"), task: null, hint: L('熱い所を冷やす（すぐ再加熱）', "Cools hot spots (they reheat fast)") },
   ];
   // お手入れモードの道具（日常の清掃だけ。削る道具は使わない）
   const CARE_TOOLS = [
-    { id: 'cpick', icon: 'pick', name: 'ピック', hint: '溝を踵→つま先へなぞって掻き出す' },
-    { id: 'brush', icon: 'brush', name: 'ブラシ', hint: '残った粉や膜をブラシで払う' },
+    { id: 'cpick', icon: 'pick', name: L('ピック', "Pick"), hint: L('溝を踵→つま先へなぞって掻き出す', "Trace the grooves from heel to toe") },
+    { id: 'brush', icon: 'brush', name: L('ブラシ', "Brush"), hint: L('残った粉や膜をブラシで払う', "Brush away leftover dust and film") },
   ];
   const TASKS = [
-    { key: 'clean', name: '掃除', th: 0.85 },
-    { key: 'sole', name: 'ソール', th: 0.8 },
-    { key: 'wallTask', name: '蹄壁', th: 0.85 },
-    { key: 'rasp', name: 'ラスプ', th: 0.8 },
-    { key: 'oil', name: '仕上げ', th: 0.85 },
+    { key: 'clean', name: L('掃除', "Clean"), th: 0.85 },
+    { key: 'sole', name: L('ソール', "Sole"), th: 0.8 },
+    { key: 'wallTask', name: L('蹄壁', "Wall"), th: 0.85 },
+    { key: 'rasp', name: L('ラスプ', "Rasp"), th: 0.8 },
+    { key: 'oil', name: L('仕上げ', "Finish"), th: 0.85 },
   ];
   const UPG = {
-    knife: { name: 'ナイフの切れ味', desc: '一度に削げる量が増え、面がより滑らかに', cost: [120, 320, 700] },
-    rasp: { name: 'ラスプの目', desc: '往復ごとの平らになる速さが上がる', cost: [120, 320, 700] },
-    nipper: { name: 'ニッパーの精度', desc: '「ちょうど良い」タイミングの幅が広がる', cost: [150, 380, 800] },
-    barn: { name: '馬房の拡張', desc: '新しい客（ばんえい馬→ユニコーン→魔獣）が来る', cost: [200, 600, 1400] },
+    knife: { name: L('ナイフの切れ味', "Knife Sharpness"), desc: L('一度に削げる量が増え、面がより滑らかに', "Shave more per stroke for a smoother surface"), cost: [120, 320, 700] },
+    rasp: { name: L('ラスプの目', "Rasp Grit"), desc: L('往復ごとの平らになる速さが上がる', "Levels faster with every stroke"), cost: [120, 320, 700] },
+    nipper: { name: L('ニッパーの精度', "Nipper Precision"), desc: L('「ちょうど良い」タイミングの幅が広がる', "Widens the perfect timing window"), cost: [150, 380, 800] },
+    barn: { name: L('馬房の拡張', "Expand the Stable"), desc: L('新しい客（ばんえい馬→ユニコーン→魔獣）が来る', "New customers arrive (draft horses, unicorns, then monsters)"), cost: [200, 600, 1400] },
   };
   const SAVE_KEY = 'hoofmaster.v1';
   const DEF_SAVE = { coins: 0, up: { knife: 0, rasp: 0, nipper: 0, barn: 0 }, zukan: {}, titles: [], combo: 0, bestCombo: 0, horses: 0, daily: '', best: 0 };
@@ -44,10 +44,10 @@
 
   // ---------- 保存 ----------
   function load() {
-    try { S.save = Object.assign({}, DEF_SAVE, JSON.parse(localStorage.getItem(SAVE_KEY) || '{}')); } catch (e) { S.save = Object.assign({}, DEF_SAVE); }
+    try { S.save = Object.assign({}, DEF_SAVE, JSON.parse(Platform.store.get(SAVE_KEY) || '{}')); } catch (e) { S.save = Object.assign({}, DEF_SAVE); }
     S.save.up = Object.assign({}, DEF_SAVE.up, S.save.up || {});
   }
-  function persist() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(S.save)); } catch (e) { /* 容量不足等は無視 */ } }
+  function persist() { Platform.store.set(SAVE_KEY, JSON.stringify(S.save)); }
   function toolsCfg() {
     const u = S.save.up;
     return { knife: 1 + 0.18 * u.knife, rasp: 1 + 0.22 * u.rasp, nipLo: 0.70 - 0.035 * u.nipper, nipHi: 0.90 + 0.035 * u.nipper };
@@ -112,6 +112,7 @@
   function show(id, on) { const el = $(id); if (el) el.classList.toggle('hidden', !on); }
   function setScreen(name) {
     S.screen = name;
+    Platform.gameplay(name === 'work'); // CrazyGames：作業中だけを「プレイ中」として通知
     ['title', 'result', 'shop', 'zukan', 'pause', 'inspect', 'hoofDone', 'confirm'].forEach(id => show(id, id === name));
     const work = name === 'work' || name === 'inspect' || name === 'hoofDone' || name === 'pause' || name === 'confirm';
     show('hud', work); show('toolbar', work && S.phase === 'work'); show('sideBtn', work && S.phase === 'work'); show('finishBtn', work && S.phase === 'work');
@@ -172,9 +173,9 @@
   function renderHUD() {
     const h = S.horse;
     $('hName').textContent = h.name;
-    $('hSpecies').textContent = h.species.name + (h.daily ? '・デイリー' : '');
+    $('hSpecies').textContent = h.species.name + (h.daily ? L('・デイリー', " · Daily") : '');
     $('hearts').innerHTML = S.care ? '' : '<span class="on">♥</span>'.repeat(Math.max(0, S.hearts)) + '<span class="off">♥</span>'.repeat(Math.max(0, 3 - S.hearts));
-    if (S.care) $('hSpecies').textContent = h.species.name + '・お手入れ';
+    if (S.care) $('hSpecies').textContent = h.species.name + L('・お手入れ', " · Cleaning");
     $('legs').innerHTML = h.hooves.map((hv, k) => `<span class="${k < S.hoofIdx ? 'done' : k === S.hoofIdx ? 'cur' : ''}">${hv.leg}</span>`).join('');
     const lob = $('lobes');
     lob.classList.toggle('hidden', !(S.hoof && S.hoof.sp.lobes));
@@ -187,7 +188,7 @@
       return `<div class="task ${v >= t.th ? 'ok' : ''}"><b>${t.name}</b><i><u style="width:${(v * 100).toFixed(0)}%"></u></i></div>`;
     }).join('');
     if (S.hoof && S.hoof.sp.lobes) {
-      $('lobes').innerHTML = ['左', '中', '右'].map((n, k) => {
+      $('lobes').innerHTML = L(['左', '中', '右'], ['L', 'M', 'R']).map((n, k) => {
         const a = HM.clamp(S.lobeWork[k] / 2.6, 0, 1);
         return `<div class="head ${a > 0.7 ? 'angry' : ''}"><span>${a > 0.7 ? '😠' : '🐶'}</span><i><u style="width:${a * 100}%"></u></i><b>${n}</b></div>`;
       }).join('');
@@ -233,17 +234,17 @@
     const hv = S.hoof.spec, sp = S.hoof.sp, st = S.hoof.stats();
     const feats = [];
     const g = hv.growth;
-    feats.push(['伸び', g > 1.15 ? 'かなり長い' : g > 0.9 ? '伸びている' : 'やや伸び']);
-    if (hv.flare > 0.6 && !sp.stone) feats.push(['張り出し', hv.flare > 1 ? '大きい' : 'あり']);
-    if (hv.cracks) feats.push(['ひび', hv.cracks + '本']);
-    if (hv.thrush) feats.push(['蛙', '腐り気味（黒い汚れ）']);
-    if (hv.bars > 0.5) feats.push(['バー', '伸びて被さる']);
-    feats.push(['気性', S.horse.temper > 0.7 ? '落ち着きがない' : S.horse.temper > 0.4 ? 'ふつう' : 'おとなしい']);
-    $('inspTitle').textContent = `${hv.leg}の蹄 ― ${S.horse.name}`;
+    feats.push([L('伸び', "Growth"), g > 1.15 ? L('かなり長い', "Very long") : g > 0.9 ? L('伸びている', "Overgrown") : L('やや伸び', "Slightly long")]);
+    if (hv.flare > 0.6 && !sp.stone) feats.push([L('張り出し', "Flare"), hv.flare > 1 ? L('大きい', "Large") : L('あり', "Some")]);
+    if (hv.cracks) feats.push([L('ひび', "Cracks"), L(hv.cracks + '本', String(hv.cracks))]);
+    if (hv.thrush) feats.push([L('蛙', "Frog"), L('腐り気味（黒い汚れ）', "Thrush (black gunk)")]);
+    if (hv.bars > 0.5) feats.push([L('バー', "Bars"), L('伸びて被さる', "Overgrown, folding over")]);
+    feats.push([L('気性', "Temper"), S.horse.temper > 0.7 ? L('落ち着きがない', "Restless") : S.horse.temper > 0.4 ? L('ふつう', "Normal") : L('おとなしい', "Calm")]);
+    $('inspTitle').textContent = L(`${hv.leg}の蹄 ― ${S.horse.name}`, `${hv.leg} hoof: ${S.horse.name}`);
     $('inspSp').textContent = sp.name;
     $('inspFeat').innerHTML = feats.map(f => `<li><b>${f[0]}</b>${f[1]}</li>`).join('');
     $('inspDesc').textContent = sp.desc;
-    $('inspGoal').textContent = '点線＝今回の目標形。外周を点線まで落とし、白い古い層を剥がして、蛙は守る。';
+    $('inspGoal').textContent = L('点線＝今回の目標形。外周を点線まで落とし、白い古い層を剥がして、蛙は守る。', "Dotted line = target shape. Trim the rim down to it, peel off the old white layer, and protect the frog.");
     void st;
     setScreen('inspect');
   }
@@ -259,8 +260,8 @@
     S.startTime = performance.now();
     if (!S.firstStroke) $('tutor').classList.add('show');
     setHint(curTools()[0].hint, 3000);
-    if (S.care) { S.careT0 = performance.now(); show('sideBtn', false); $('finishBtn').textContent = '仕上がりを見る'; $('finishBtn').classList.remove('pulse'); }
-    else $('finishBtn').textContent = '仕上げ完了';
+    if (S.care) { S.careT0 = performance.now(); show('sideBtn', false); $('finishBtn').textContent = L('仕上がりを見る', "See the result"); $('finishBtn').classList.remove('pulse'); }
+    else $('finishBtn').textContent = L('仕上げ完了', "Finish");
   }
 
   // ---------- 入力 ----------
@@ -473,8 +474,8 @@
     if (tool === 'oil' && Math.random() < 0.15) P.emit('ring', c.x, c.y, 1, { size: 12, col: [255, 220, 150] });
     if (tool === 'water' && ev.steam > 0.01) { P.emit('steam', c.x, c.y, 2 * lowQ | 0 || 1, { spread: 30 }); }
     if (ev.sparks > 0) { P.emit('spark', c.x, c.y, Math.min(6, ev.sparks) * lowQ | 0 || 1, {}); if (cool('clang', 260)) { A.play('clang', { vol: 0.5, rate: 0.9 + Math.random() * 0.3 }); vib(10); } }
-    if (ev.bounce > 0 && sp.heat && cool('hotHint', 2500)) setHint('熱で硬化している！「水」で冷やしてから', 2200);
-    if (sp.stone && tool !== 'pick' && tool !== 'oil' && ev.sparks && cool('stoneHint', 3000)) setHint('岩は刃物が通らない。割れ線の上でニッパーを噛め', 2400);
+    if (ev.bounce > 0 && sp.heat && cool('hotHint', 2500)) setHint(L('熱で硬化している！「水」で冷やしてから', "Heat-hardened! Cool it with Water first"), 2200);
+    if (sp.stone && tool !== 'pick' && tool !== 'oil' && ev.sparks && cool('stoneHint', 3000)) setHint(L('岩は刃物が通らない。割れ線の上でニッパーを噛め', "Blades cannot cut rock. Bite a crack line with the nippers"), 2400);
     if (ev.glow > 0) { P.emit('glitter', c.x, c.y, Math.min(4, 1 + ev.glow / 40) * lowQ | 0 || 1, {}); if (cool('sparkle', 400)) A.play('sparkle', { vol: 0.35, rate: 0.9 + Math.random() * 0.3 }); }
     if (sp.slime && removed > 0.004 && Math.random() < 0.3) P.emit('goo', c.x, c.y, 1, {});
     // ケルベロス
@@ -483,17 +484,17 @@
       if (S.lobeWork[ev.lobe] > 2.6) {
         S.lobeWork[ev.lobe] = 1;
         A.play('growl', { vol: 0.9, rate: 0.9 + ev.lobe * 0.1 });
-        toast(['左', '真ん中', '右'][ev.lobe] + 'の頭が唸った！別の指へ', 'warn');
+        toast(L(['左', '真ん中', '右'], ['Left', 'Middle', 'Right'])[ev.lobe] + L('の頭が唸った！別の指へ', " head growled! Switch toes"), 'warn');
         legPull(true);
       }
     }
     // 危険
-    if (ev.frog > 0) hurt(sp.lobes ? '肉球…じゃなく蛙を傷つけた！' : '蛙を傷つけた！', c);
+    if (ev.frog > 0) hurt(sp.lobes ? L('肉球…じゃなく蛙を傷つけた！', "You hurt the paw... er, the frog!") : L('蛙を傷つけた！', "You hurt the frog!"), c);
     S.redAcc += ev.newRed;
-    if (S.redAcc > 60) { S.redAcc = 0; hurt('削りすぎ！敏感層が出た', c); }
+    if (S.redAcc > 60) { S.redAcc = 0; hurt(L('削りすぎ！敏感層が出た', "Too deep! You hit the sensitive layer"), c); }
     else if (ev.warn > 2 && S.warnCd <= 0) {
       S.warnCd = 1.4; A.play('warn', { vol: 0.5 }); vib(15);
-      floatText(c.x, c.y - 30, 'あと少しで敏感層', '#ffb3a0');
+      floatText(c.x, c.y - 30, L('あと少しで敏感層', "Almost at the sensitive layer"), '#ffb3a0');
     }
     void dist;
   }
@@ -508,17 +509,17 @@
       const sc = toScreen(ev.cx, ev.cy);
       A.play('nip', { vol: 0.8, rate: 0.7 }); A.play('crumble', { vol: 1 });
       P.emit('rock', sc.x, sc.y, 14, {}); P.emit('dust', sc.x, sc.y, 20, { spread: 40, col: [190, 186, 178] });
-      vib([30, 30, 60]); floatText(c.x, c.y - 40, '岩板が剥がれた！', '#ffe08a');
+      vib([30, 30, 60]); floatText(c.x, c.y - 40, L('岩板が剥がれた！', "A rock slab popped off!"), '#ffe08a');
       return;
     }
     if (ev.bounce && !ev.cells) {
       A.play('clang', { vol: 0.8 }); P.emit('spark', c.x, c.y, 10, {}); vib(20);
-      floatText(c.x, c.y - 40, sp.stone ? 'カキン！割れ線じゃない' : '熱で弾かれた！', '#ffb070');
+      floatText(c.x, c.y - 40, sp.stone ? L('カキン！割れ線じゃない', "Clang! Not a crack line") : L('熱で弾かれた！', "Deflected by the heat!"), '#ffb070');
       return;
     }
     if (ev.cells === 0 && ev.flareGone === 0) {
-      if (ev.soleTouch) floatText(c.x, c.y - 40, 'ニッパーは外周（蹄壁）用', '#ddd');
-      if (ev.frog) hurt('蛙を挟んだ！', c);
+      if (ev.soleTouch) floatText(c.x, c.y - 40, L('ニッパーは外周（蹄壁）用', "Nippers are for the rim (wall)"), '#ddd');
+      if (ev.frog) hurt(L('蛙を挟んだ！', "You pinched the frog!"), c);
       return;
     }
     A.play('nip', { vol: 1, rate: 0.92 + Math.random() * 0.16 });
@@ -527,14 +528,14 @@
     const col = [pal[i] || 70, pal[i + 1] || 66, pal[i + 2] || 66];
     P.emit('chip', c.x, c.y, 3 + (ev.flareGone > 30 ? 3 : 0) + (ev.crumble ? 4 : 0), { col, col2: sp.glow ? [250, 245, 255] : [214, 204, 178] });
     P.emit('dust', c.x, c.y, 5, { spread: 16 });
-    const msg = ev.zone === 'good' ? 'ジャスト！' : ev.zone === 'early' ? '浅い' : '深い！';
+    const msg = ev.zone === 'good' ? L('ジャスト！', "Perfect!") : ev.zone === 'early' ? L('浅い', "Shallow") : L('深い！', "Too deep!");
     floatText(c.x, c.y - 44, msg, ev.zone === 'good' ? '#9ff59a' : ev.zone === 'early' ? '#ffe08a' : '#ff9b8a');
     if (ev.zone === 'good') P.emit('ring', c.x, c.y, 1, { size: 26, col: [160, 255, 160] });
-    if (ev.crumble) toast('薄い蹄壁が欠けた…', 'warn');
-    if (sp.hard > 1.5 && ev.cells && !ev.removed && cool('draftHint', 4000)) setHint('硬い！同じ所をもう一度噛む', 2000);
-    if (ev.frog) hurt('蛙を挟んだ！', c);
+    if (ev.crumble) toast(L('薄い蹄壁が欠けた…', "The thin wall chipped..."), 'warn');
+    if (sp.hard > 1.5 && ev.cells && !ev.removed && cool('draftHint', 4000)) setHint(L('硬い！同じ所をもう一度噛む', "Tough! Bite the same spot again"), 2000);
+    if (ev.frog) hurt(L('蛙を挟んだ！', "You pinched the frog!"), c);
     S.redAcc += ev.newRed;
-    if (S.redAcc > 60) { S.redAcc = 0; hurt('深すぎ！白線を越えた', c); }
+    if (S.redAcc > 60) { S.redAcc = 0; hurt(L('深すぎ！白線を越えた', "Too deep! Past the white line"), c); }
     else if (ev.warn > 2) { A.play('warn', { vol: 0.5 }); }
   }
 
@@ -545,7 +546,7 @@
     A.play('snort', { vol: 1, rate: 1.1 }); A.play('warn', { vol: 0.7, rate: 0.8 });
     vib([60, 40, 60]);
     toast(msg, 'bad');
-    if (c) floatText(c.x, c.y - 50, '痛っ！', '#ff7a6a');
+    if (c) floatText(c.x, c.y - 50, L('痛っ！', "Ouch!"), '#ff7a6a');
     $('app').classList.add('hurtflash'); setTimeout(() => $('app').classList.remove('hurtflash'), 300);
     renderHUD();
     legPull(true);
@@ -555,13 +556,13 @@
   function legPull(now) {
     if (S.pull) return;
     S.pull = { phase: now ? 'pull' : 'warn', t: 0 };
-    if (!now) setHint('ブルッ…（足を引きそう）', 900);
+    if (!now) setHint(L('ブルッ…（足を引きそう）', "Snort... (about to pull away)"), 900);
   }
 
   // ---------- ビュー切替 ----------
   function toggleSide() {
     S.sideView = !S.sideView;
-    $('sideBtn').textContent = S.sideView ? '底面' : '側面';
+    $('sideBtn').textContent = S.sideView ? L('底面', "Bottom") : L('側面', "Side");
     if (S.sideView) { endTool(true); S.sideInfo = sideInfo(); }
   }
   function sideInfo() {
@@ -580,6 +581,7 @@
   }
 
   // ---------- 完了・採点 ----------
+  const PART_LABEL = window.LANG === 'ja' ? {} : { '掃除': 'Clean', 'ソール': 'Sole', '蹄壁の長さ': 'Wall length', '形（張り出し）': 'Shape (flare)', '平ら・バランス': 'Level & balance', '艶': 'Shine', '安全': 'Safety' };
   function scoreOf(st, hurts) {
     const sp = S.hoof.sp;
     let level = st.level;
@@ -600,7 +602,7 @@
     if (S.phase !== 'work') return;
     endTool(true);
     S.phase = 'done';
-    S.sideView = false; $('sideBtn').textContent = '側面';
+    S.sideView = false; $('sideBtn').textContent = L('側面', "Side");
     const st = S.hoof.stats();
     const sc = scoreOf(st, S.hoofHurts);
     const time = (performance.now() - S.startTime) / 1000;
@@ -621,17 +623,17 @@
     A.stopAllLoops();
     if (!failed) { A.play(sc.total >= 80 ? 'chime' : 'ding', { vol: 0.8 }); if (S.hoof.sp.glow && sc.total >= 85) A.play('sparkle', { vol: 0.8 }); }
     // ミニ結果
-    $('hdTitle').textContent = failed ? '施術中止…' : `${res.leg} 完了`;
-    $('hdScore').innerHTML = `<b class="rank r${rank}">${rank}</b><span>${res.score}<small>点</small></span>`;
-    $('hdBreak').innerHTML = Object.entries(sc.parts).map(([k, v]) => `<li><span>${k}</span><i><u style="width:${(v / ({ '掃除': 14, 'ソール': 18, '蹄壁の長さ': 22, '形（張り出し）': 12, '平ら・バランス': 12, '艶': 7, '安全': 15 }[k]) * 100).toFixed(0)}%"></u></i><b>${v.toFixed(0)}</b></li>`).join('');
-    $('hdMeta').textContent = `${fmtTime(time)}・${coins}コイン${sv.combo > 1 ? '・' + sv.combo + 'コンボ' : ''}`;
+    $('hdTitle').textContent = failed ? L('施術中止…', "Session stopped...") : L(`${res.leg} 完了`, `${res.leg} done`);
+    $('hdScore').innerHTML = `<b class="rank r${rank}">${rank}</b><span>${res.score}<small>${L('点', 'pts')}</small></span>`;
+    $('hdBreak').innerHTML = Object.entries(sc.parts).map(([k, v]) => `<li><span>${PART_LABEL[k] || k}</span><i><u style="width:${(v / ({ '掃除': 14, 'ソール': 18, '蹄壁の長さ': 22, '形（張り出し）': 12, '平ら・バランス': 12, '艶': 7, '安全': 15 }[k]) * 100).toFixed(0)}%"></u></i><b>${v.toFixed(0)}</b></li>`).join('');
+    $('hdMeta').textContent = L(`${fmtTime(time)}・${coins}コイン${sv.combo > 1 ? '・' + sv.combo + 'コンボ' : ''}`, `${fmtTime(time)} · ${coins} coins${sv.combo > 1 ? ' · ' + sv.combo + ' combo' : ''}`);
     const ba = $('hdBA'); ba.innerHTML = '';
     const b1 = res.before.cloneNode ? cloneCanvas(res.before) : res.before, a1 = cloneCanvas(res.after);
     const w1 = document.createElement('div'); w1.className = 'baimg'; w1.appendChild(b1); w1.insertAdjacentHTML('beforeend', '<em>BEFORE</em>');
     const w2 = document.createElement('div'); w2.className = 'baimg'; w2.appendChild(a1); w2.insertAdjacentHTML('beforeend', '<em>AFTER</em>');
     ba.appendChild(w1); ba.appendChild(w2);
     const last = failed || S.hoofIdx >= S.horse.hooves.length - 1;
-    $('hdNext').textContent = last ? '結果を見る' : '次の蹄へ ▶';
+    $('hdNext').textContent = last ? L('結果を見る', "See results") : L('次の蹄へ ▶', "Next hoof ▶");
     renderHUD();
     setTimeout(() => setScreen('hoofDone'), failed ? 200 : 450);
   }
@@ -652,6 +654,7 @@
     const failed = S.results.some(r => r.failed);
     const total = failed ? Math.min(avg, 40) : avg;
     const rank = failed ? 'D' : rankOf(total);
+    if (rank === 'S') Platform.happytime();
     const coins = S.results.reduce((a, r) => a + r.coins, 0);
     sv.horses++;
     const z = sv.zukan[h.species.id]; z.best = Math.max(z.best || 0, total);
@@ -664,9 +667,9 @@
     let bi = 0; S.results.forEach((r, k) => { if (r.score > S.results[bi].score) bi = k; });
     S.baIdx = bi;
     $('rsName').textContent = h.name;
-    $('rsSp').textContent = h.species.name + (h.daily ? '（デイリー）' : '');
-    $('rsScore').innerHTML = `<b class="rank r${rank}">${rank}</b><span>${total}<small>点</small></span>`;
-    $('rsMeta').innerHTML = `${coins}コイン獲得（所持 ${sv.coins}）・最大コンボ ${sv.bestCombo}` + (newTitles.length ? `<br>称号獲得：<b>${newTitles.join('、')}</b>` : '');
+    $('rsSp').textContent = h.species.name + (h.daily ? L('（デイリー）', " (Daily)") : '');
+    $('rsScore').innerHTML = `<b class="rank r${rank}">${rank}</b><span>${total}<small>${L('点', 'pts')}</small></span>`;
+    $('rsMeta').innerHTML = L(`${coins}コイン獲得（所持 ${sv.coins}）・最大コンボ ${sv.bestCombo}`, `+${coins} coins (total ${sv.coins}) · Best combo ${sv.bestCombo}`) + (newTitles.length ? L(`<br>称号獲得：<b>${newTitles.join('、')}</b>`, `<br>New title: <b>${newTitles.join(', ')}</b>`) : '');
     $('rsThumbs').innerHTML = '';
     S.results.forEach((r, k) => {
       const b = document.createElement('button'); b.className = 'thumb' + (k === bi ? ' on' : '');
@@ -684,13 +687,13 @@
   function updateTitles(total, failed) {
     const sv = S.save, got = [];
     const add = (t) => { if (!sv.titles.includes(t)) { sv.titles.push(t); got.push(t); } };
-    if (sv.horses >= 1) add('見習い装蹄師');
-    if (sv.horses >= 5) add('装蹄師');
-    if (sv.horses >= 15) add('蹄の匠');
-    if (!failed && total >= 90) add('完璧主義');
-    if (!failed && S.horse.species.id === 'unicorn' && total >= 85 && S.hurts === 0) add('ユニコーンの友');
-    if (['cerberus', 'dragon', 'golem', 'slime'].every(k => sv.zukan[k])) add('魔獣調律師');
-    if (sv.bestCombo >= 8) add('連続の鬼');
+    if (sv.horses >= 1) add(L('見習い装蹄師', "Apprentice Farrier"));
+    if (sv.horses >= 5) add(L('装蹄師', "Farrier"));
+    if (sv.horses >= 15) add(L('蹄の匠', "Hoof Artisan"));
+    if (!failed && total >= 90) add(L('完璧主義', "Perfectionist"));
+    if (!failed && S.horse.species.id === 'unicorn' && total >= 85 && S.hurts === 0) add(L('ユニコーンの友', "Unicorn Friend"));
+    if (['cerberus', 'dragon', 'golem', 'slime'].every(k => sv.zukan[k])) add(L('魔獣調律師', "Monster Whisperer"));
+    if (sv.bestCombo >= 8) add(L('連続の鬼', "Combo Demon"));
     return got;
   }
 
@@ -757,7 +760,7 @@
     });
     c.textAlign = 'center';
     c.fillStyle = '#f6e2b8'; c.font = '900 46px ' + FONT; c.fillText('HOOF MASTER', W / 2, 66);
-    c.font = '24px ' + FONT; c.fillStyle = '#e0b25e'; c.fillText('蹄 削 り 職 人', W / 2, 102);
+    c.font = '24px ' + FONT; c.fillStyle = '#e0b25e'; c.fillText(L('蹄 削 り 職 人', "THE HOOF TRIMMER"), W / 2, 102);
     mid(c, W / 2);
     c.fillStyle = '#f2c46a'; c.font = 'bold 54px ' + FONT; c.fillText('➜', W / 2, 560);
     return cv;
@@ -766,26 +769,26 @@
     const r = S.results[S.baIdx];
     return composeBA(r.before, r.after, (c, x) => {
       c.font = 'bold 30px ' + FONT; c.fillStyle = '#f2e6cf'; c.fillText(S.horse.name, x, 228);
-      c.font = '21px ' + FONT; c.fillStyle = '#cdb894'; c.fillText(`${S.horse.species.name}・${r.leg}`, x, 262);
+      c.font = '21px ' + FONT; c.fillStyle = '#cdb894'; c.fillText(`${S.horse.species.name} · ${r.leg}`, x, 262);
       if (S.final.care) {
         c.font = 'bold 56px ' + FONT; c.fillStyle = '#ffe39a'; c.fillText(S.final.rank, x, 370);
-        c.font = 'bold 34px ' + FONT; c.fillStyle = '#f2e6cf'; c.fillText(`きれい度 ${r.score}%`, x, 432);
+        c.font = 'bold 34px ' + FONT; c.fillStyle = '#f2e6cf'; c.fillText(L(`きれい度 ${r.score}%`, `Clean ${r.score}%`), x, 432);
       } else {
         c.font = 'italic 900 100px ' + FONT; c.fillStyle = '#ffe39a'; c.fillText(S.final.rank, x, 390);
-        c.font = 'bold 40px ' + FONT; c.fillStyle = '#f2e6cf'; c.fillText(`${S.final.total}点`, x, 446);
+        c.font = 'bold 40px ' + FONT; c.fillStyle = '#f2e6cf'; c.fillText(L(`${S.final.total}点`, `${S.final.total} pts`), x, 446);
       }
     });
   }
   function makeOgImage(before, after) {
     return composeBA(before, after, (c, x) => {
       c.font = 'bold 28px ' + FONT; c.fillStyle = '#f2e6cf';
-      ['伸びた蹄を', '自分の手で', '正しい形へ。'].forEach((s, k) => c.fillText(s, x, 260 + k * 48));
-      c.font = '20px ' + FONT; c.fillStyle = '#cdb894'; c.fillText('削る手触りと削り跡の気持ちよさ', x, 440);
+      L(['伸びた蹄を', '自分の手で', '正しい形へ。'], ['Trim overgrown', 'hooves into', 'perfect shape.']).forEach((s, k) => c.fillText(s, x, 260 + k * 48));
+      c.font = '20px ' + FONT; c.fillStyle = '#cdb894'; c.fillText(L('削る手触りと削り跡の気持ちよさ', "The satisfying feel of every trim"), x, 440);
     });
   }
   async function share() {
     const cv = makeShareImage();
-    const text = S.final.care ? `${S.horse.name}（${S.horse.species.name}）の蹄をきれいにした。きれい度${S.final.total}% ${S.final.rank} #HOOFMASTER #蹄のお手入れ` : `${S.horse.name}（${S.horse.species.name}）の蹄を削った。${S.final.total}点・${S.final.rank}ランク #HOOFMASTER #蹄削り職人`;
+    const text = window.LANG !== 'ja' ? (S.final.care ? `I cleaned ${S.horse.name}'s hooves (${S.horse.species.name}). ${S.final.total}% clean ${S.final.rank} #HOOFMASTER` : `I trimmed ${S.horse.name}'s hooves (${S.horse.species.name}). ${S.final.total} pts, rank ${S.final.rank} #HOOFMASTER`) : S.final.care ? `${S.horse.name}（${S.horse.species.name}）の蹄をきれいにした。きれい度${S.final.total}% ${S.final.rank} #HOOFMASTER #蹄のお手入れ` : `${S.horse.name}（${S.horse.species.name}）の蹄を削った。${S.final.total}点・${S.final.rank}ランク #HOOFMASTER #蹄削り職人`;
     const blob = await new Promise(res => cv.toBlob(res, 'image/png'));
     const file = new File([blob], 'hoofmaster.png', { type: 'image/png' });
     try {
@@ -794,16 +797,16 @@
     } catch (e) { if (e && e.name === 'AbortError') return; }
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'hoofmaster.png'; document.body.appendChild(a); a.click();
     setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
-    toast('画像を保存しました');
+    toast(L('画像を保存しました', "Image saved"));
   }
 
   // ---------- タイトル・ショップ・図鑑 ----------
   function renderTitle() {
     const sv = S.save;
     $('tCoins').textContent = sv.coins;
-    $('tTitle').textContent = sv.titles.length ? sv.titles[sv.titles.length - 1] : '新人';
+    $('tTitle').textContent = sv.titles.length ? sv.titles[sv.titles.length - 1] : L('新人', "Rookie");
     const done = sv.daily === HM.todayStr();
-    $('btnDaily').innerHTML = done ? 'デイリー馬 <small>（本日クリア済・練習）</small>' : 'デイリー馬 <small>（報酬1.5倍）</small>';
+    $('btnDaily').innerHTML = done ? L('デイリー馬 <small>（本日クリア済・練習）</small>', 'Daily Horse <small>(cleared today · practice)</small>') : L('デイリー馬 <small>（報酬1.5倍）</small>', 'Daily Horse <small>(1.5x reward)</small>');
   }
   function renderShop() {
     const sv = S.save;
@@ -821,9 +824,9 @@
     const sv = S.save;
     $('zukanList').innerHTML = HM.SPECIES_ORDER.map(id => {
       const sp = HM.SPECIES[id], z = sv.zukan[id];
-      if (!z) return `<li class="unk"><b>？？？</b><p>${sp.rare ? 'レア種' : '未遭遇'}</p></li>`;
-      return `<li><div><b>${sp.name}</b> <span class="lv">${z.best ? "最高 " + z.best + "点" : "未完了"}・${z.seen}頭</span><p>${sp.desc}</p></div><button data-sp="${id}">指名</button></li>`;
-    }).join('') + `<li class="titles"><b>称号</b><p>${sv.titles.join('・') || 'まだない'}</p></li>`;
+      if (!z) return `<li class="unk"><b>？？？</b><p>${sp.rare ? L('レア種', "Rare") : L('未遭遇', "Not met yet")}</p></li>`;
+      return `<li><div><b>${sp.name}</b> <span class="lv">${z.best ? L('最高 ' + z.best + '点', 'Best ' + z.best + ' pts') : L('未完了', 'Not finished')} · ${L(z.seen + '頭', z.seen + ' seen')}</span><p>${sp.desc}</p></div><button data-sp="${id}">${L('指名', 'Pick')}</button></li>`;
+    }).join('') + `<li class="titles"><b>${L('称号', 'Titles')}</b><p>${sv.titles.join(' · ') || L('まだない', "None yet")}</p></li>`;
     $('zukanList').querySelectorAll('button[data-sp]').forEach(b => b.onclick = () => startHorse({ species: b.dataset.sp }));
   }
 
@@ -842,7 +845,7 @@
       if (S.care) { finishCare(); return; }
       const st = S.hoof.stats();
       const lowTask = TASKS.filter(t => st[t.key] < t.th * 0.6);
-      if (lowTask.length >= 2) { $('cfMsg').textContent = `まだ「${lowTask.map(t => t.name).join('・')}」が残っています。仕上げますか？`; setScreen('confirm'); }
+      if (lowTask.length >= 2) { $('cfMsg').textContent = L(`まだ「${lowTask.map(t => t.name).join('・')}」が残っています。仕上げますか？`, `${lowTask.map(t => t.name).join(', ')} still unfinished. Finish anyway?`); setScreen('confirm'); }
       else finishHoof(false);
     };
     $('cfYes').onclick = () => { setScreen('work'); finishHoof(false); };
@@ -865,8 +868,15 @@
     $('pReset').onclick = () => { resetView(); setScreen('work'); };
     $('pQuit').onclick = () => { A.stopAllLoops(); S.phase = 'none'; setScreen('title'); };
     $('rsShare').onclick = share;
-    $('rsNext').onclick = () => { if (S.care) startCare({}); else startHorse({}); };
-    $('rsTitle').onclick = () => setScreen('title');
+    // 1頭終わった区切りでだけ広告（無い・ブロック・クールダウン中でもそのまま先へ進む）
+    let adBusy = false;
+    const afterHorse = (next) => {
+      if (adBusy) return; adBusy = true;
+      Platform.midgameAd(() => { adBusy = false; next(); }, { pause: (on) => A.setForceMute('ad', on) });
+    };
+    $('rsNext').onclick = () => afterHorse(() => { if (S.care) startCare({}); else startHorse({}); });
+    $('rsTitle').onclick = () => afterHorse(() => setScreen('title'));
+    if (Platform.onCrazyGames) $('rsShare').style.display = 'none'; // 外部への共有は出さない
     $('suggest').onclick = () => { const t = $('suggest').dataset.tool; if (t) selectTool(t); };
     $('tutor').onclick = () => $('tutor').classList.remove('show');
     setupBA();
@@ -911,7 +921,7 @@
     renderHUD(); renderTasks();
     setScreen('work');
     show('toolbar', false); show('sideBtn', false); show('finishBtn', false);
-    setHint(S.hoofIdx === 0 ? '画面を上へなぞって脚を持ち上げる' : spec.leg + 'の脚を持ち上げる', 4000);
+    setHint(S.hoofIdx === 0 ? L('画面を上へなぞって脚を持ち上げる', "Swipe up to lift the leg") : L(spec.leg + 'の脚を持ち上げる', 'Lift the ' + spec.leg.toLowerCase() + ' leg'), 4000);
     $('timer').textContent = HM.CLEAN_PATTERNS[S.clean.pid].name;
   }
   function liftDone() {
@@ -983,11 +993,11 @@
       const s = sp.s, p = toScreen(s.x, s.y);
       cl.parts.push({ kind: 'stone', s, r: s.r * S.view.scale, x: p.x, y: p.y, vx: (sp.nx || 0.3) * 170 + (Math.random() - 0.5) * 60, vy: -260 - Math.random() * 120 + (sp.ny || 0) * 40, rot: s.rot, vr: (Math.random() - 0.5) * 16, t: 0, lift: 0, sc: 1, floor, bounces: 2, onBounce: () => A.play('tick', { vol: 0.45, rate: 0.8 + Math.random() * 0.3 }) });
       A.play('pop', { vol: 1, rate: 0.9 + Math.random() * 0.25 }); vib([10, 30, 14]);
-      floatText(p.x, p.y - 30, '小石が取れた', '#ffe8b0');
+      floatText(p.x, p.y - 30, L('小石が取れた', "Pebble out!"), '#ffe8b0');
     }
     // 藁
     if (ev.strawPull > 1 && cool('rustle', 220)) A.play('rustle', { vol: 0.55, rate: 0.9 + Math.random() * 0.3 });
-    if (ev.strawSnap) { A.play('snap', { vol: 0.7 }); floatText(c.x, c.y - 30, '途中で切れた。もう一度', '#f2e6cf'); }
+    if (ev.strawSnap) { A.play('snap', { vol: 0.7 }); floatText(c.x, c.y - 30, L('途中で切れた。もう一度', "It snapped. Try again"), '#f2e6cf'); }
     for (const so of ev.strawOut) {
       const pts = so.pts.map(q => toScreen(q[0], q[1]));
       const cx = pts.reduce((s, q) => s + q.x, 0) / pts.length, cy = pts.reduce((s, q) => s + q.y, 0) / pts.length;
@@ -997,7 +1007,7 @@
     // ブラシ：細かい粉が舞う
     if (ev.brushed > 0.0005) P.emit('dust', c.x + (Math.random() - 0.5) * 30, c.y + (Math.random() - 0.5) * 20, Math.min(5, 1 + ev.brushed * 300) * lowQ | 0 || 1, { vx: dir[0] * speed * 0.2, spread: 20, col: [196, 180, 150] });
     // 蛙は掘らない
-    if (ev.frogDig > 6 && st && st.tool !== 'brush' && cool('frogHint', 5000)) setHint('蛙（V字）は掘らずに、両脇の溝をなぞる', 2600);
+    if (ev.frogDig > 6 && st && st.tool !== 'brush' && cool('frogHint', 5000)) setHint(L('蛙（V字）は掘らずに、両脇の溝をなぞる', "Do not dig the frog (V). Trace the grooves on both sides"), 2600);
   }
 
   // 作業中の毎フレーム
@@ -1021,11 +1031,11 @@
       if (!S.careFinishHinted && s.removal > 0.94 && s.foreignLeft === 0 && s.area > 0.9) {
         S.careFinishHinted = true;
         $('finishBtn').classList.add('pulse'); A.play('ding', { vol: 0.5 });
-        const el = $('suggest'); el.innerHTML = 'きれいになった！ <b>仕上がりを見る</b> ▶'; el.dataset.tool = ''; el.classList.add('show');
+        const el = $('suggest'); el.innerHTML = L('きれいになった！ <b>仕上がりを見る</b> ▶', 'All clean! <b>See the result</b> ▶'); el.dataset.tool = ''; el.classList.add('show');
         setTimeout(() => el.classList.remove('show'), 4000);
       } else if (!S.suggested.brush && s.removal > 0.8 && s.film > 0.08 && S.tool === 'cpick') {
         S.suggested.brush = 1;
-        const el = $('suggest'); el.innerHTML = '残った粉は <b>ブラシ</b> で ▶'; el.dataset.tool = 'brush'; el.classList.add('show');
+        const el = $('suggest'); el.innerHTML = L('残った粉は <b>ブラシ</b> で ▶', 'Brush off the leftover dust ▶'); el.dataset.tool = 'brush'; el.classList.add('show');
         setTimeout(() => el.classList.remove('show'), 4000);
       }
     }
@@ -1046,9 +1056,9 @@
     const s = S.careStats; if (!s) return;
     const foreignTotal = s.stones + s.straw, foreignDone = foreignTotal - s.foreignLeft;
     const items = [
-      { name: '泥', v: s.removal, label: Math.round(s.removal * 100) + '%' },
-      { name: '異物', v: foreignTotal ? foreignDone / foreignTotal : 1, label: foreignTotal ? foreignDone + '/' + foreignTotal : 'なし' },
-      { name: '仕上げ', v: s.area, label: Math.round(s.area * 100) + '%' },
+      { name: L('泥', "Mud"), v: s.removal, label: Math.round(s.removal * 100) + '%' },
+      { name: L('異物', "Debris"), v: foreignTotal ? foreignDone / foreignTotal : 1, label: foreignTotal ? foreignDone + '/' + foreignTotal : L('なし', "None") },
+      { name: L('仕上げ', "Finish"), v: s.area, label: Math.round(s.area * 100) + '%' },
     ];
     $('tasks').innerHTML = items.map(t => '<div class="task ' + (t.v >= 0.95 ? 'ok' : '') + '"><b>' + t.name + ' <em>' + t.label + '</em></b><i><u style="width:' + (HM.clamp(t.v, 0, 1) * 100).toFixed(0) + '%"></u></i></div>').join('');
   }
@@ -1098,20 +1108,20 @@
     const stars = careStars(s), pct = Math.round((s.removal * 0.5 + s.area * 0.5) * 100);
     const rm = s.removed;
     S.results.push({ leg: spec.leg, score: pct, rank: '★'.repeat(stars), before: S.before, after: S.careAfter, time, coins: 0, pattern: HM.CLEAN_PATTERNS[S.clean.pid].name, stats: s });
-    $('hdTitle').textContent = spec.leg + ' きれいになりました';
+    $('hdTitle').textContent = L(spec.leg + ' きれいになりました', spec.leg + ' hoof is clean');
     $('hdScore').innerHTML = '<b class="rank rS" style="font-style:normal;letter-spacing:2px">' + '★'.repeat(stars) + '<span style="opacity:.25">' + '★'.repeat(3 - stars) + '</span></b>';
     const rows = [
-      ['汚れの除去率', s.removal, Math.round(s.removal * 100) + '%'],
-      ['清掃した範囲', s.area, Math.round(s.area * 100) + '%'],
-      ['小石', s.stones ? (s.stones - s.stonesLeft) / s.stones : 1, s.stones ? (s.stones - s.stonesLeft) + '/' + s.stones + '個' : 'なし'],
-      ['藁・繊維', s.straw ? (s.straw - s.strawLeft) / s.straw : 1, s.straw ? (s.straw - s.strawLeft) + '/' + s.straw + '本' : 'なし'],
+      [L('汚れの除去率', "Dirt removed"), s.removal, Math.round(s.removal * 100) + '%'],
+      [L('清掃した範囲', "Area cleaned"), s.area, Math.round(s.area * 100) + '%'],
+      [L('小石', "Pebbles"), s.stones ? (s.stones - s.stonesLeft) / s.stones : 1, s.stones ? (s.stones - s.stonesLeft) + '/' + s.stones + L('個', '') : L('なし', "None")],
+      [L('藁・繊維', "Straw & fibers"), s.straw ? (s.straw - s.strawLeft) / s.straw : 1, s.straw ? (s.straw - s.strawLeft) + '/' + s.straw + L('本', '') : L('なし', "None")],
     ];
     $('hdBreak').innerHTML = rows.map(r => '<li><span>' + r[0] + '</span><i><u style="width:' + (HM.clamp(r[1], 0, 1) * 100).toFixed(0) + '%"></u></i><b style="width:auto;min-width:48px">' + r[2] + '</b></li>').join('');
-    $('hdMeta').textContent = HM.CLEAN_PATTERNS[S.clean.pid].name + '・' + fmtTime(time) + '・剥がした泥の塊 ' + rm.clumps + '・溝から抜いた詰まり ' + rm.plugs;
+    $('hdMeta').textContent = HM.CLEAN_PATTERNS[S.clean.pid].name + L('・' + fmtTime(time) + '・剥がした泥の塊 ' + rm.clumps + '・溝から抜いた詰まり ' + rm.plugs, ' · ' + fmtTime(time) + ' · Mud clumps ' + rm.clumps + ' · Plugs pulled ' + rm.plugs);
     const ba = $('hdBA'); ba.innerHTML = '';
     [[S.before, 'BEFORE'], [S.careAfter, 'AFTER']].forEach(pair => { const w = document.createElement('div'); w.className = 'baimg'; w.appendChild(cloneCanvas(pair[0])); w.insertAdjacentHTML('beforeend', '<em>' + pair[1] + '</em>'); ba.appendChild(w); });
     const last = S.hoofIdx >= S.horse.hooves.length - 1;
-    $('hdNext').textContent = last ? '4本とも終わり ▶' : '次の蹄へ ▶';
+    $('hdNext').textContent = last ? L('4本とも終わり ▶', "All 4 done ▶") : L('次の蹄へ ▶', "Next hoof ▶");
     S.save.careDone = (S.save.careDone || 0) + 1; persist();
     setScreen('hoofDone');
   }
@@ -1122,10 +1132,10 @@
     let bi = 0; S.results.forEach((r, k) => { if (r.score > S.results[bi].score) bi = k; });
     S.baIdx = bi;
     $('rsName').textContent = S.horse.name;
-    $('rsSp').textContent = S.horse.species.name + '・お手入れ';
+    $('rsSp').textContent = S.horse.species.name + L('・お手入れ', " · Cleaning");
     $('rsScore').innerHTML = '<b class="rank rS" style="font-style:normal;font-size:34px">' + S.final.rank + '</b><span>' + avg + '<small>%</small></span>';
     const tot = S.results.reduce((a, r) => { a.st += r.stats.stones - r.stats.stonesLeft; a.sw += r.stats.straw - r.stats.strawLeft; a.cl += r.stats.removed.clumps; return a; }, { st: 0, sw: 0, cl: 0 });
-    $('rsMeta').innerHTML = n + '本の蹄がきれいになりました。<br>取り除いた物：小石 ' + tot.st + '個・藁 ' + tot.sw + '本・泥の塊 ' + tot.cl + '個';
+    $('rsMeta').innerHTML = L(n + '本の蹄がきれいになりました。<br>取り除いた物：小石 ' + tot.st + '個・藁 ' + tot.sw + '本・泥の塊 ' + tot.cl + '個', n + ' hooves cleaned.<br>Removed: ' + tot.st + ' pebbles · ' + tot.sw + ' straws · ' + tot.cl + ' mud clumps');
     $('rsThumbs').innerHTML = '';
     S.results.forEach((r, k) => {
       const b = document.createElement('button'); b.className = 'thumb' + (k === bi ? ' on' : '');
@@ -1211,8 +1221,8 @@
       const next = order.map(id => TOOLS.find(t => t.id === id)).find(t => st[t.task] < TASKS.find(x => x.key === t.task).th);
       A.play('ding', { vol: 0.5 });
       const el = $('suggest');
-      if (next) { el.innerHTML = `${tk.name} OK！ 次は <b>${next.name}</b> ▶`; el.dataset.tool = next.id; }
-      else { el.innerHTML = '全工程OK！ <b>仕上げ完了</b>を押そう'; el.dataset.tool = ''; $('finishBtn').classList.add('pulse'); }
+      if (next) { el.innerHTML = L(`${tk.name} OK！ 次は <b>${next.name}</b> ▶`, `${tk.name} OK! Next: <b>${next.name}</b> ▶`); el.dataset.tool = next.id; }
+      else { el.innerHTML = L('全工程OK！ <b>仕上げ完了</b>を押そう', 'All steps done! Press <b>Finish</b>'); el.dataset.tool = ''; $('finishBtn').classList.add('pulse'); }
       el.classList.add('show');
       setTimeout(() => el.classList.remove('show'), 4000);
     }
@@ -1251,7 +1261,7 @@
       fxc.setTransform(k, 0, 0, k, 0, 0);
       const info = S.sideView && S.sideInfo ? S.sideInfo : (S.sideInfo0 || (S.sideInfo0 = sideInfo()));
       FX.drawSide(fxc, cssW, cssH, S.phase === 'inspectSide' ? Object.assign({}, info, { gy: 0.42 }) : info, S.view.time);
-      if (S.sideView) { fxc.fillStyle = 'rgba(242,230,207,0.8)'; fxc.font = '13px sans-serif'; fxc.textAlign = 'center'; fxc.fillText('側面ビュー：蹄輪と伸びを確認（「底面」で戻る）', cssW / 2, cssH - 130); }
+      if (S.sideView) { fxc.fillStyle = 'rgba(242,230,207,0.8)'; fxc.font = '13px sans-serif'; fxc.textAlign = 'center'; fxc.fillText(L('側面ビュー：蹄輪と伸びを確認（「底面」で戻る）', 'Side view: check the rings and growth (Bottom to go back)'), cssW / 2, cssH - 130); }
       P.draw(fxc);
       return;
     }
@@ -1335,10 +1345,10 @@
       c.fillStyle = '#fff'; c.fillRect(x - 2, by - 5, 4, bh + 10);
       c.font = 'bold 13px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'alphabetic';
       c.fillStyle = inGood ? '#a8ff9a' : ch > cfg.nipHi ? '#ff8a7a' : '#f2e6cf';
-      c.fillText(inGood ? '今！離す' : ch > cfg.nipHi ? '深すぎ' : ch < 0.3 ? '押し続ける' : 'まだ浅い', bx + bw / 2, by - 7);
+      c.fillText(inGood ? L('今！離す', "NOW! Release") : ch > cfg.nipHi ? L('深すぎ', "Too deep") : ch < 0.3 ? L('押し続ける', "Keep holding") : L('まだ浅い', "Still shallow"), bx + bw / 2, by - 7);
     } else {
       c.font = '12px sans-serif'; c.textAlign = 'center'; c.fillStyle = 'rgba(242,230,207,0.85)';
-      c.fillText('外周を長押し→緑で離す', bx + bw / 2, by - 7);
+      c.fillText(L('外周を長押し→緑で離す', "Hold on the rim, release on green"), bx + bw / 2, by - 7);
     }
     c.restore();
   }
@@ -1371,6 +1381,8 @@
   function boot() {
     load();
     A.init();
+    A.setForceMute('sdk', Platform.sdkMuted); // CrazyGames のミュート設定に従う
+    Platform.onMuteSetting((m) => A.setForceMute('sdk', m));
     setupCanvases();
     buildToolbar();
     bindUI();

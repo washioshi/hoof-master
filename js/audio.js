@@ -303,7 +303,7 @@
     if (!AC) return;
     try { A.ctx = new AC({ latencyHint: 'interactive' }); } catch (e) { try { A.ctx = new AC(); } catch (e2) { return; } }
     const ctx = A.ctx, sr = ctx.sampleRate;
-    A.master = ctx.createGain(); A.master.connect(ctx.destination);
+    A.master = ctx.createGain(); A.master.connect(ctx.destination); if (Object.keys(A.force || {}).some((k) => A.force[k])) A.master.gain.value = 0;
     A.seBus = ctx.createGain(); A.seBus.connect(A.master);
     A.bgmBus = ctx.createGain(); A.bgmBus.connect(A.master);
     A.ambBus = ctx.createGain(); A.ambBus.connect(A.master);
@@ -333,9 +333,9 @@
     };
     ['touchend', 'click', 'pointerup', 'keydown'].forEach(ev => window.addEventListener(ev, unlock, { passive: true }));
     document.addEventListener('visibilitychange', () => { if (document.hidden) ctx.suspend(); else if (A.unlocked) ctx.resume(); });
-    try { const v = JSON.parse(localStorage.getItem('hoofmaster.vol') || '{}'); if (v.se != null) A.vol.se = v.se; if (v.bgm != null) A.vol.bgm = v.bgm; } catch (e) { /* 使えない環境 */ }
+    try { const v = JSON.parse(Platform.store.get('hoofmaster.vol') || '{}'); if (v.se != null) A.vol.se = v.se; if (v.bgm != null) A.vol.bgm = v.bgm; } catch (e) { /* 使えない環境 */ }
     A.applyVol();
-    let mute = false; try { mute = localStorage.getItem('hoofmaster.mute') === '1'; } catch (e) { /* 使えない環境 */ }
+    let mute = false; try { mute = Platform.store.get('hoofmaster.mute') === '1'; } catch (e) { /* 使えない環境 */ }
     A.setMuted(mute);
   };
 
@@ -350,11 +350,16 @@
   };
   A.setVol = function (kind, v) {
     A.vol[kind] = HM.clamp(v, 0, 1); A.applyVol();
-    try { localStorage.setItem('hoofmaster.vol', JSON.stringify(A.vol)); } catch (e) { /* 使えない環境 */ }
+    try { Platform.store.set('hoofmaster.vol', JSON.stringify(A.vol)); } catch (e) { /* 使えない環境 */ }
   };
+  // 外部からの強制ミュート（'sdk'＝CrazyGamesの設定、'ad'＝広告中）。ゲーム内のON/OFFより優先
+  A.force = {};
+  const silent = () => A.muted || Object.keys(A.force).some((k) => A.force[k]);
+  A.applyMute = function () { if (A.master) A.master.gain.setTargetAtTime(silent() ? 0 : 1, A.ctx.currentTime, 0.02); };
+  A.setForceMute = function (reason, on) { A.force[reason] = !!on; A.applyMute(); };
   A.setMuted = function (m) {
-    A.muted = m; try { localStorage.setItem('hoofmaster.mute', m ? '1' : '0'); } catch (e) { /* 使えない環境 */ }
-    if (A.master) A.master.gain.setTargetAtTime(m ? 0 : 1, A.ctx.currentTime, 0.02);
+    A.muted = m; try { Platform.store.set('hoofmaster.mute', m ? '1' : '0'); } catch (e) { /* 使えない環境 */ }
+    A.applyMute();
   };
 
   A.play = function (name, opt) {
@@ -402,7 +407,7 @@
     A.music = { m, a };
     if (A.buf.bgm) startBgmNode();
     // 遠い馬の鼻息
-    const snortLoop = () => { if (!A.muted && ctx.state === 'running') A.play('snort', { vol: 0.12, rate: 0.85 + Math.random() * 0.2, bus: 'amb' }); A.snortT = setTimeout(snortLoop, 9000 + Math.random() * 14000); };
+    const snortLoop = () => { if (!A.muted && !(A.force.sdk || A.force.ad) && ctx.state === 'running') A.play('snort', { vol: 0.12, rate: 0.85 + Math.random() * 0.2, bus: 'amb' }); A.snortT = setTimeout(snortLoop, 9000 + Math.random() * 14000); };
     A.snortT = setTimeout(snortLoop, 6000);
   };
 })(window.HM);

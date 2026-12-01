@@ -1,6 +1,21 @@
 'use strict';
 /* HOOF MASTER — 共通ユーティリティ（乱数・ノイズ・Voronoi） */
 window.HM = window.HM || {};
+/* platform.js を通さずに読み込まれた場合の予備（言語・保存・CrazyGames 機能を無効化） */
+if (!window.L) {
+  window.LANG = window.LANG || (/^ja/i.test(navigator.language || '') ? 'ja' : 'en');
+  window.L = (ja, en) => (window.LANG === 'ja' ? ja : en);
+}
+if (!window.Platform) {
+  window.Platform = {
+    store: {
+      get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+      set(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* 使えない環境 */ } },
+    },
+    onCrazyGames: false, sdkMuted: false,
+    gameplay() {}, happytime() {}, onMuteSetting() {}, midgameAd(done) { done(); },
+  };
+}
 (function (HM) {
   const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
   HM.clamp = clamp;

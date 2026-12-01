@@ -25,9 +25,16 @@
 - スマホ：ドラッグ＝削る／2本指＝回転・拡大／蹄の外をドラッグ＝回転
 - PC：ドラッグ＝削る／ホイール＝拡大／右ドラッグ・蹄の外ドラッグ＝回転／`1`〜`6` 道具／`V` 側面ビュー／`0` 視点リセット
 
+## 英語対応・CrazyGames 対応
+- ブラウザ（CrazyGames 上では SDK）の言語が日本語なら日本語、それ以外は英語で表示します。`?lang=ja` / `?lang=en` で切り替えて確認できます。
+- `js/platform.js` が CrazyGames SDK v3 を読み込みます。CrazyGames 以外（GitHub Pages・ローカル）では SDK は使われず、今までどおり動きます。
+- CrazyGames 上では：作業中だけをプレイ中として通知、記録を Data モジュールに保存、CrazyGames のミュート設定に従う、1頭終わった後の「次の馬」「タイトルへ」で広告（midgame）、「結果をシェア」は非表示。
+- アップロード用の一式は `_crazygames/` に置いています（Git には含めません）。
+
 ## ファイル構成
 ```
 index.html        画面とUI
+js/platform.js    言語の判定・CrazyGames SDK・保存先の切り替え（最初に読み込む）
 css/style.css
 js/util.js        乱数・ノイズ・Voronoi
 js/species.js     種族と個体生成

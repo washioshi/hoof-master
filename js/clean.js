@@ -5,11 +5,11 @@
   const R = HM.R, TAU = Math.PI * 2;
   const T = { DRY: 3, WET: 4, PACK: 5, SAND: 6 };
   HM.CLEAN_PATTERNS = {
-    bigMud:   { name: '大きな泥が詰まった蹄', dry: 1, clump: 24, cover: 0.82, thick: [0.03, 0.06], pack: 1.0, wet: 0, sand: 0.004, stones: 1, straw: 4 },
-    fineMud:  { name: '細かな泥が詰まった蹄', dry: 1, clump: 11, cover: 0.62, thick: [0.012, 0.026], pack: 0.8, wet: 0, sand: 0.006, stones: 1, straw: 3 },
-    stones:   { name: '小石が挟まった蹄', dry: 1, clump: 15, cover: 0.38, thick: [0.014, 0.03], pack: 0.9, wet: 0, sand: 0.004, stones: 6, straw: 3 },
-    wetMud:   { name: '湿った泥が付いた蹄', dry: 0, clump: 0, cover: 0.85, thick: [0.014, 0.034], pack: 1.0, wet: 1, sand: 0.003, stones: 1, straw: 4 },
-    dryCrust: { name: '乾いた汚れが残った蹄', dry: 1, clump: 10, cover: 0.55, thick: [0.006, 0.012], pack: 0.45, wet: 0, sand: 0.008, stones: 0, straw: 2 },
+    bigMud:   { name: L('大きな泥が詰まった蹄', "Packed with big mud clumps"), dry: 1, clump: 24, cover: 0.82, thick: [0.03, 0.06], pack: 1.0, wet: 0, sand: 0.004, stones: 1, straw: 4 },
+    fineMud:  { name: L('細かな泥が詰まった蹄', "Packed with fine mud"), dry: 1, clump: 11, cover: 0.62, thick: [0.012, 0.026], pack: 0.8, wet: 0, sand: 0.006, stones: 1, straw: 3 },
+    stones:   { name: L('小石が挟まった蹄', "Pebbles stuck inside"), dry: 1, clump: 15, cover: 0.38, thick: [0.014, 0.03], pack: 0.9, wet: 0, sand: 0.004, stones: 6, straw: 3 },
+    wetMud:   { name: L('湿った泥が付いた蹄', "Covered in wet mud"), dry: 0, clump: 0, cover: 0.85, thick: [0.014, 0.034], pack: 1.0, wet: 1, sand: 0.003, stones: 1, straw: 4 },
+    dryCrust: { name: L('乾いた汚れが残った蹄', "Dried-on dirt"), dry: 1, clump: 10, cover: 0.55, thick: [0.006, 0.012], pack: 0.45, wet: 0, sand: 0.008, stones: 0, straw: 2 },
   };
   HM.CLEAN_ORDER = ['bigMud', 'fineMud', 'stones', 'wetMud', 'dryCrust'];
 
